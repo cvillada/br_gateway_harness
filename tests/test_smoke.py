@@ -6464,12 +6464,14 @@ try:
     ok("gerar_imagem esta registrada como ferramenta e tem spec",
        "gerar_imagem" in _tb_img62.handlers and
        any((s.get("function") or s).get("name") == "gerar_imagem" for s in _tb_img62.specs))
+    # Comparado por PARTES do caminho: no Windows o separador e' '\\' e nao '/',
+    # entao procurar "Documentos/imagens" na string so' passava no Linux.
+    _entrega62 = _img62.entrega_dir()
     ok("entrega vai para Documentos/imagens (nunca na raiz do home nem na pasta do TEO)",
-       str(_img62.entrega_dir()).endswith("Documentos/imagens")
-       and _img62.entrega_dir() != Path.home()
-       and _img62.entrega_dir() != _SCRATCH62)
+       _entrega62.name == "imagens" and _entrega62.parent.name == "Documentos"
+       and _entrega62 != Path.home() and _entrega62 != _SCRATCH62)
     ok("rascunho fica dentro do scratch (o /limpar alcanca)",
-       str(_img62.rascunho_dir()).startswith(str(_SCRATCH62))
+       _SCRATCH62 in _img62.rascunho_dir().parents
        and _img62.rascunho_dir().name == "imagens")
     ok("tamanho esquisito volta para o padrao em vez de quebrar a geracao",
        _img62._tamanho("abc") == _img62.TAMANHO_PADRAO
@@ -6492,8 +6494,8 @@ try:
     _caminho_img62 = next((w for w in _res_img62.replace("\n", " ").split()
                            if w.endswith(".png")), "")
     ok("imagem gerada devolve OK com o caminho absoluto do PNG",
-       _res_img62.startswith("OK:") and _caminho_img62.startswith("/")
-       and _caminho_img62 in _res_img62)
+       _res_img62.startswith("OK:") and bool(_caminho_img62)
+       and Path(_caminho_img62).is_absolute() and _caminho_img62 in _res_img62)
     ok("o PNG existe no destino de entrega", bool(_caminho_img62) and Path(_caminho_img62).is_file())
     ok("o arquivo gravado e um PNG de verdade",
        Path(_caminho_img62).read_bytes().startswith(b"\x89PNG"))
