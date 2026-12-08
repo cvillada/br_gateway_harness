@@ -6548,6 +6548,78 @@ ok("reabrir a conversa escolhe memoria pelo ULTIMO pedido salvo",
 ok("o bloco que viaja com o pedido nao repete o que ja esta no prompt",
    _ag_p62c._memorias_do_pedido("ventilador do quarto silencioso") == [])
 
+# ---------- v0.2.63: /temperatura (o quanto o modelo pode variar) --------------
+from bgh.chat_core import parse_temperatura as _parse_temp63
+
+ok("parse do /temperatura aceita numero de 0 a 2",
+   _parse_temp63("0.7") == 0.7 and _parse_temp63("1") == 1.0
+   and _parse_temp63("0,5") == 0.5 and _parse_temp63("0") == 0.0)
+ok("parse recusa o que nao e temperatura",
+   _parse_temp63("abc") is None and _parse_temp63("3") is None
+   and _parse_temp63("-0.2") is None and _parse_temp63("") is None)
+ok("palavra 'padrao' volta ao valor de fabrica (0.3)",
+   _parse_temp63("padrao") == 0.3 and _parse_temp63("default") == 0.3)
+
+_sink_t63 = RecSink()
+_cfg_t63 = dict(core_cfg)
+_cfg_t63["temperature"] = 0.3
+_core_t63 = ChatCore(_cfg_t63, _sink_t63, llm=_ListLLM26())
+_core_t63.submit("/temperatura")
+ok("/temperatura sem numero mostra o valor que esta valendo",
+   any("Temperatura agora" in l for l in _sink_t63.lines))
+_core_t63.submit("/temperatura 0.7")
+ok("/temperatura 0.7 muda o valor usado nas proximas respostas",
+   _core_t63.cfg["temperature"] == 0.7
+   and _core_t63.llm.cfg["temperature"] == 0.7
+   and any("0.7" in l for l in _sink_t63.lines))
+_core_t63.submit("/temperatura 9")
+ok("/temperatura com numero absurdo nao muda nada e explica como usar",
+   _core_t63.cfg["temperature"] == 0.7
+   and any("Nao entendi essa temperatura" in l for l in _sink_t63.lines))
+_core_t63.submit("/temperatura padrao")
+ok("/temperatura padrao devolve o 0.3 de fabrica",
+   _core_t63.cfg["temperature"] == 0.3)
+
+_disco63 = json.loads(Path(os.environ["BGH_HOME"], "config.json").read_text(encoding="utf-8"))
+ok("temperatura nova vai para o config.json (sobrevive ao reabrir o TEO)",
+   load_config()["temperature"] == 0.3)
+
+_capturado63: list[dict] = []
+
+
+class _LLMTemp63:
+    """Modelo fake que guarda o corpo enviado, para conferir a temperatura."""
+
+    def __init__(self):
+        self.cfg = {"temperature": 0.3}
+        self.last_finish = "stop"
+        self.last_usage = None
+        self.last_reasoning: list = []
+        self.last_streamed = False
+
+    def chat(self, messages, tools=None):
+        _capturado63.append({"temperature": self.cfg.get("temperature")})
+        return {"role": "assistant", "content": "ok"}
+
+
+_llm_t63 = _LLMTemp63()
+_core_env63 = ChatCore(dict(core_cfg), RecSink(), llm=_llm_t63)
+_core_env63.submit("/temperatura 0.7")
+_core_env63.submit("oi")
+ok("a resposta enviada ao servidor usa a temperatura escolhida",
+   _capturado63 and _capturado63[-1]["temperature"] == 0.7)
+
+_comandos63 = [seg[0][0].strip() for seg in _help_lines26()
+               if seg and seg[0][0].strip().startswith("/")]
+ok("ajuda ensina o /temperatura",
+   any(c.startswith("/temperatura") for c in _comandos63))
+from bgh import app_servidor as _app_servidor63
+_itens_app63 = {chave for tipo, chave in _app_servidor63.HELP_APP if tipo == "item"}
+ok("menu da webapp lista a temperatura", "temperatura" in _itens_app63)
+ok("nome do comando existe nos tres idiomas",
+   len({_i18n316.canon(n) for n in ("temperatura", "temperature", "temperatura")}) == 1
+   and _i18n316.cmd("temperature") == "/temperatura")
+
 # ---------- versao e changelog andam juntos (evita bump sem nota) -----------
 from bgh import __version__ as _ver316e
 

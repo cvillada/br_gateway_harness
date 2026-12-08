@@ -187,6 +187,7 @@ HELP_APP = (
     ("item", "fundo"),
     ("item", "ctx"),
     ("item", "teto"),
+    ("item", "temperatura"),
     ("item", "pensamento"),
     ("sec", "quando"),
     ("item", "skills"),

@@ -82,6 +82,9 @@ ALIASES = {
     # Teto de ferramentas por pedido (0 = sem limite). "limite" NAO entra: e a
     # palavra que o pessoal usa para o contexto, e trocar um pelo outro confunde.
     "teto": ("teto", "cap", "tope"),
+    # O quanto o modelo pode variar (/temperatura). "temp" NAO entra:
+    # e a abreviatura que as pessoas usam para temperatura do CORPO.
+    "temperature": ("temperatura", "temperature", "temperatura"),
     "setup": ("configurar", "configure", "setup", "configuracion"),
     "doctor": ("doctor",),
     "update": ("atualizar", "update", "actualizar"),
@@ -127,6 +130,7 @@ CMD = {
     "stage": ("/palco", "/stage", "/escenario"),
     "ctx": ("/ctx", "/ctx", "/ctx"),
     "teto": ("/teto", "/cap", "/tope"),
+    "temperature": ("/temperatura", "/temperature", "/temperatura"),
     "setup": ("/configurar", "/setup", "/configurar"),
     "doctor": ("/doctor", "/doctor", "/doctor"),
     "update": ("/atualizar", "/update", "/actualizar"),
@@ -344,6 +348,15 @@ HELP_SECTIONS = [
          "while the turn progresses",
          "tope de herramientas por pedido (por defecto 120); /tope 0 = sin limite, "
          "sigue mientras el turno avanza"),
+        ("/temperatura [0 a 2]", "/temperature [0 to 2]", "/temperatura [0 a 2]",
+         "o quanto o modelo pode variar: /temperatura mostra o valor que vale "
+         "(padrao 0.3), /temperatura 0.7 muda e salva, /temperatura padrao desfaz",
+         "how much the model may vary: /temperature shows the current value "
+         "(default 0.3), /temperature 0.7 changes and saves it, /temperature "
+         "default undoes it",
+         "cuanto puede variar el modelo: /temperatura muestra el valor que vale "
+         "(por defecto 0.3), /temperatura 0.7 cambia y guarda, /temperatura por "
+         "defecto deshace"),
         ("/configurar", "/setup", "/configurar",
          "conserta ou cria um provedor sem sair do TEO (o mesmo assistente do 'bgh setup')",
          "fixes or creates a provider without leaving TEO (same as 'bgh setup')",
@@ -1285,6 +1298,30 @@ CHAT = {
         "for no limit.",
         "No entendi ese numero. Escribe {cmd} 60 para 60 pasos, o {cmd} 0 para no "
         "tener limite."),
+    "cmd.temperature.show": (
+        "Temperatura agora: {temp}. E o quanto o modelo pode variar na hora de "
+        "escolher as palavras. 0 = sempre a mesma resposta; 0.3 = padrao; acima "
+        "de 2 nenhum servidor aceita. Para mudar, escreva {cmd} 0.7.",
+        "Temperature now: {temp}. It is how much the model may vary when picking "
+        "words. 0 = always the same answer; 0.3 = default; above 2 no server "
+        "accepts it. To change it, write {cmd} 0.7.",
+        "Temperatura ahora: {temp}. Es cuanto puede variar el modelo al elegir "
+        "palabras. 0 = siempre la misma respuesta; 0.3 = por defecto; mas de 2 "
+        "ningun servidor lo acepta. Para cambiar, escribe {cmd} 0.7."),
+    "cmd.temperature.set": (
+        "Pronto: temperatura {temp}. Vale para as proximas respostas deste TEO "
+        "(fica salvo).",
+        "Done: temperature {temp}. It applies to the next answers of this TEO "
+        "(saved).",
+        "Listo: temperatura {temp}. Vale para las proximas respuestas de este TEO "
+        "(queda guardado)."),
+    "cmd.temperature.bad": (
+        "Nao entendi essa temperatura. Escreva um numero de 0 a 2 (ex.: {cmd} 0.7), "
+        "ou {cmd} padrao para voltar ao 0.3.",
+        "I did not understand that temperature. Write a number from 0 to 2 "
+        "(e.g. {cmd} 0.7), or {cmd} default to go back to 0.3.",
+        "No entendi esa temperatura. Escribe un numero de 0 a 2 (ej.: {cmd} 0.7), "
+        "o {cmd} por defecto para volver al 0.3."),
     "cmd.setup.no_menu": (
         "Este modo nao consegue perguntar na tela; rode 'bgh setup' na janela de comando.",
         "This mode cannot ask on the screen; run 'bgh setup' in the command window.",
@@ -3119,6 +3156,13 @@ APP = {
     "app.help.teto": ("teto de ferramentas por pedido (padrao 120); /teto 0 = sem limite",
                       "tool cap per request (default 120); /cap 0 = no limit",
                       "tope de herramientas por pedido (por defecto 120); /tope 0 = sin limite"),
+    "app.cmd.temperatura": ("/temperatura", "/temperature", "/temperatura"),
+    "app.help.temperatura": ("o quanto o modelo pode variar (padrao 0.3); "
+                             "/temperatura 0.7 muda e salva",
+                             "how much the model may vary (default 0.3); "
+                             "/temperature 0.7 changes and saves it",
+                             "cuanto puede variar el modelo (por defecto 0.3); "
+                             "/temperatura 0.7 cambia y guarda"),
     "app.cmd.ctx": ("/ctx", "/ctx", "/ctx"),
     "app.help.ctx": ("medidor da memoria da conversa; /ctx 65000 define o limite",
                      "conversation memory meter; /ctx 65000 sets the limit",

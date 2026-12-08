@@ -24,8 +24,10 @@ from . import i18n, limpeza, tabela, tela, voz
 from .agent import Agent, STOPPED_NOTE
 from .i18n import t
 from .approvals import Gate
-from .config import (CONFIG_PATH, SESSION_FILE, ConfigError, add_input_history,
-                     load_config, save_config, sync_profile)
+from .config import (CONFIG_PATH, DEFAULTS, SESSION_FILE, ConfigError,
+                     add_input_history, load_config, save_config,
+                     sync_profile)
+
 from .llm import LLM, LLMError, LLMRateLimitError
 from .palco import abrevia
 from .setup_wizard import CHARS_POR_TOKEN, FOLGA_LEITURA
@@ -33,6 +35,10 @@ from .tools import files as files_mod
 from . import anexos as anexos_mod
 
 LINE = "-" * 46  # separador visual (ASCII puro; nao depende de unicode no terminal)
+
+# Padrao de fabrica da temperatura (bgh/config.py DEFAULTS): o /temperatura
+# 'padrao' volta para este numero sem a pessoa precisar lembrar qual e.
+DEFAULT_TEMPERATURE = float(DEFAULTS["temperature"])
 
 # Frases com que o modelo costuma dizer "nao me chegou imagem". So valem quando a
 # TELA mandou foto neste turno: ai a frase dele e sintoma de servidor que
@@ -370,6 +376,28 @@ def parse_teto(raw: str) -> int | None:
         return None
     valor = int(texto)
     return valor if 0 <= valor <= 1000 else None
+
+def parse_temperatura(raw: str) -> float | None:
+    """Temperatura do modelo: 0 a 2. None = nao entendi.
+
+    0 = sempre a mesma resposta (greedy); 0.3 e o padrao de fabrica; acima de 2
+    nenhum servidor aceita. Palavra tambem vale ("padrao", "default"), porque quem
+    digita pode querer desfazer sem lembrar o numero.
+    """
+    texto = str(raw or "").strip().lower().replace(" ", "")
+    if not texto:
+        return None
+    for palavra in ("padrao", "default", "normal"):
+        if texto == palavra:
+            return DEFAULT_TEMPERATURE
+    texto = texto.replace(",", ".")
+    try:
+        valor = float(texto)
+    except ValueError:
+        return None
+    if valor != valor or valor in (float("inf"), float("-inf")):   # NaN/inf
+        return None
+    return valor if 0.0 <= valor <= 2.0 else None
 
 
 class ConsoleSink:
@@ -1655,6 +1683,27 @@ class ChatCore:
                         else:
                             self.sink.line(t("cmd.teto.set", teto=novo_t),
                                            style="cyan")
+            elif what == "temperature":
+                # O quanto o modelo pode variar (0 = sempre igual; padrao 0.3).
+                # Sem argumento mostra o valor; "padrao" desfaz sem lembrar o numero.
+                if not rest:
+                    self.sink.line(
+                        t("cmd.temperature.show",
+                          temp=float(self.cfg.get("temperature", DEFAULT_TEMPERATURE)),
+                          cmd=i18n.cmd("temperature")), style="cyan")
+                else:
+                    nova_temp = parse_temperatura(rest)
+                    if nova_temp is None:
+                        self.sink.line(t("cmd.temperature.bad",
+                                         cmd=i18n.cmd("temperature")), style="yellow")
+                    else:
+                        self.cfg["temperature"] = nova_temp
+                        save_config(self.cfg)
+                        dono_cfg = getattr(self.llm, "cfg", None)
+                        if isinstance(dono_cfg, dict):
+                            dono_cfg["temperature"] = nova_temp
+                        self.sink.line(t("cmd.temperature.set", temp=nova_temp),
+                                       style="cyan")
             elif what == "lang":
                 if rest:
                     codigo = i18n.lang_from_answer(rest)

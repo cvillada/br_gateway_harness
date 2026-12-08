@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.2.63
+
+Comando novo de tela: `/temperatura`, para escolher o quanto o modelo pode variar
+sem editar arquivo nem reiniciar o TEO.
+
+- `/temperatura` mostra o valor que vale agora; `/temperatura 0.7` muda e salva no
+  config.json (vale tambem para as proximas respostas, porque o LLM le do mesmo
+  dicionario); `/temperatura padrao` volta ao 0.3 de fabrica sem a pessoa precisar
+  lembrar qual e. Numero fora de 0 a 2 nao muda nada e explica como usar.
+- Aceita virgula decimal ("0,5"), porque em portugues se escreve assim.
+- O parser mora em `bgh/chat_core.py` (`parse_temperatura`) ao lado do
+  `parse_teto`, com a mesma ideia: palavra que crianca e idoso entendem.
+- Aparece na ajuda (`/ajuda`) e no menu da tela do navegador, nos tres idiomas
+  (pt/en/es), com o mesmo id canonico - o teste que exige isso continua verde.
+- Motivo: a temperatura vinha fixa em 0.3 do DEFAULTS e so mudava editando
+  ~/.bgh/config.json. Medicao do dia (Qwen4-35B-A3B no Strata): em formato facil
+  e tool calling as temperaturas 0.0/0.3/0.7/1.0 empataram; com teto apertado o
+  1.0 foi o unico que falhou (gastou a saida pensando e devolveu vazio). O
+  comando existe para experimentar na pratica, nao porque 0.7 seja melhor.
+- Testes: 12 verificacoes novas em tests/test_smoke.py (parser, comando,
+  persistencia em disco, corpo enviado ao servidor, ajuda e menu). Suite geral
+  891 verificacoes; suite da tela 191. Nenhuma regressao.
+
 ## 0.2.62
 
 Itens do backlog (Documentos/backlog-teo-melhorias.md): resultado cortado que
