@@ -166,6 +166,20 @@ DEFAULTS = {
     "scratch_aviso_gb": 3,
 }
 
+DEFAULT_TEMPERATURE = float(DEFAULTS["temperature"])
+
+
+def temperatura_valida(valor) -> bool:
+    """True se o valor serve para o corpo da requisicao (numero real de 0 a 2).
+
+    Guarda contra NaN/inf/texto que alguem digite direto no config.json: esses
+    valores quebram ou surpreendem o servidor, entao o envio cai no padrao.
+    """
+    try:
+        return 0.0 <= float(valor) <= 2.0
+    except (TypeError, ValueError):
+        return False
+
 
 class ConfigError(Exception):
     """Faltam dados de conexao; oriente o usuario a rodar `bgh setup`."""
@@ -407,13 +421,68 @@ def load_config() -> dict:
     return cfg
 
 
+# Quantos backups de config.json o Motor guarda sozinho (.bak e .bak-*).
+# Antes disso ninguem podava: sobravam copias antigas para sempre na pasta.
+CONFIG_BAK_MAX = 3
+
+
+def _podar_backups_antigos() -> None:
+    """Apaga os config.json.bak* mais antigos, guardando os CONFIG_BAK_MAX novos.
+
+    O proprio save_config faz uma copia antes de escrever; essa copia nova entra
+    na contagem e nunca e apagada aqui. Erro de permissao e ignorado em silencio:
+    limpar lixo nao pode impedir salvar a configuracao.
+    """
+    try:
+        copias = sorted(BGH_HOME.glob("config.json.bak*"),
+                        key=lambda q: (q.stat().st_mtime, q.name), reverse=True)
+        for velha in copias[CONFIG_BAK_MAX:]:
+            velha.unlink()
+    except OSError:
+        pass
+
+
 def save_config(cfg: dict) -> None:
     ensure_dirs()
+    # Copia do valor ANTERIOR antes de gravar (protege contra edicao ruim).
+    if CONFIG_PATH.exists():
+        try:
+            CONFIG_PATH.with_name(CONFIG_PATH.name + ".bak").write_bytes(
+                CONFIG_PATH.read_bytes())
+        except OSError:
+            pass
+    _podar_backups_antigos()
     CONFIG_PATH.write_text(
         json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8"
     )
     # Guarda a API key com permissao de dono apenas.
     os.chmod(CONFIG_PATH, stat.S_IRUSR | stat.S_IWUSR)
+
+
+# Teto dos arquivos que crescem para sempre em ~/.bgh. Um bug em laco poderia
+# encher o disco; melhor perder o historico antigo do que travar a maquina.
+ERRO_LOG_MAX_BYTES = 512 * 1024      # ultimos ~512 KB do erro.log
+HISTORICO_MAX_BYTES = 256 * 1024     # ultimos ~256 KB da seta-para-cima
+
+
+def _poda_arquivo(caminho: Path, teto_bytes: int) -> None:
+    """Corta o começo do arquivo quando passa do teto, guardando só o fim.
+
+    Mantém a última parte (as linhas inteiras mais recentes). Erro é ignorado:
+    podar logs é conforto, nunca pode derrubar o turno.
+    """
+    try:
+        if not caminho.is_file() or caminho.stat().st_size <= teto_bytes:
+            return
+        with caminho.open("rb") as fh:
+            fh.seek(max(0, caminho.stat().st_size - teto_bytes))
+            resto = fh.read()
+        quebra = resto.find(b"\n")   # nunca comecar no meio de uma linha
+        if quebra != -1:
+            resto = resto[quebra + 1:]
+        caminho.write_bytes(resto)
+    except OSError:
+        pass
 
 
 def add_input_history(text: str) -> None:
@@ -432,6 +501,7 @@ def add_input_history(text: str) -> None:
         return
     try:
         INPUT_HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
+        _poda_arquivo(INPUT_HISTORY_FILE, HISTORICO_MAX_BYTES)
         with INPUT_HISTORY_FILE.open("a", encoding="utf-8") as arq:
             arq.write(f"\n# {datetime.datetime.now()}\n")
             for linha in texto.split("\n"):

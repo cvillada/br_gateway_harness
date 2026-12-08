@@ -22,9 +22,34 @@ from rich.console import Console
 
 from . import i18n, limpeza, tabela, tela, voz
 from .agent import Agent, STOPPED_NOTE
+from .comandos_barra import (build_approval_options,
+                             help_lines,
+                             parse_approval_choice,
+                             parse_budget,
+                             parse_temperatura,
+                             parse_teto)
+
+# Os seis nomes acima tambem saiam deste modulo; continuam acessiveis por aqui
+# (re-export) para tui.py, cli.py e os testes nao precisarem mudar de import.
+__all__ = ["ChatCore", "ConsoleSink", "LINE", "STOPPED_NOTE", "build_approval_options",
+           "ctx_parts", "empurrar_cursor_para_o_fim", "help_lines", "log_error",
+           "md_clean", "parse_approval_choice", "parse_budget", "parse_temperatura",
+           "parse_teto", "prepare_console", "set_window_title"]
+
+# Quem roteia o submit(): cada comando pertence a UM grupo (Fatia 2 do item 3).
+_GRUPOS64 = {
+    "conversa": {"exit", "screen", "help", "new", "sessions", "open"},
+    "memoria_e_arquivos": {"background", "check", "clean", "error", "export",
+                           "find", "handoff", "mem", "reserve"},
+    "ajustes": {"ctx", "dictate", "font", "lang", "model", "notify", "provider",
+                "simple", "site", "stage", "temperature", "teto", "thinking",
+                "voice", "zoom"},
+    "manutencao": {"about", "doctor", "setup", "skills", "update"},
+}
 from .i18n import t
 from .approvals import Gate
-from .config import (CONFIG_PATH, DEFAULTS, SESSION_FILE, ConfigError,
+from .config import (CONFIG_PATH, DEFAULT_TEMPERATURE, SESSION_FILE,
+                     ConfigError,
                      add_input_history, load_config, save_config,
                      sync_profile)
 
@@ -35,10 +60,6 @@ from .tools import files as files_mod
 from . import anexos as anexos_mod
 
 LINE = "-" * 46  # separador visual (ASCII puro; nao depende de unicode no terminal)
-
-# Padrao de fabrica da temperatura (bgh/config.py DEFAULTS): o /temperatura
-# 'padrao' volta para este numero sem a pessoa precisar lembrar qual e.
-DEFAULT_TEMPERATURE = float(DEFAULTS["temperature"])
 
 # Frases com que o modelo costuma dizer "nao me chegou imagem". So valem quando a
 # TELA mandou foto neste turno: ai a frase dele e sintoma de servidor que
@@ -291,7 +312,6 @@ def md_clean(text: str) -> str:
     text = re.sub(r"^[ \t]*-{3,}[ \t]*$", "", text, flags=re.M)
     return text
 
-PURPLE = "#af87ff"  # roxo suave: usado SO nos comandos da ajuda
 
 # O gatinho de abertura: o harness se chama TEO (nome do gato preto do autor)
 CAT_ART = (
@@ -301,103 +321,15 @@ CAT_ART = (
     '      TEO',
 )
 
-def help_lines() -> list[list]:
-    """Ajuda em pedacos: o COMANDO em roxo suave, a explicacao na cor normal.
-
-    O conteudo (tres idiomas lado a lado) mora em bgh/i18n.py; aqui so o desenho.
-    """
-    out: list[list] = []
-    for header, pairs in i18n.help_table():
-        out.append([(header, None)])
-        width = max(len(c) for c, _ in pairs) + 3
-        for comando, desc in pairs:
-            color = PURPLE if comando.startswith(("/", "@")) else None
-            out.append([(f"  {comando:<{width}}", color), (desc, None)])
-        out.append([("", None)])
-    return out
 
 
-def build_approval_options(allow_always: bool) -> tuple[list[str], list[str]]:
-    """Menu numerico simples para o usuario; por dentro mapeia para o fluxo Hermes o/s/a/d."""
-    options = [t("common.approve_once"), t("common.approve_conv")]
-    codes = ["o", "s"]
-    if allow_always:
-        options.append(t("common.approve_always"))
-        codes.append("a")
-    options.append(t("common.cancel"))
-    codes.append("d")
-    return options, codes
 
 
-def parse_approval_choice(raw: str, codes: list[str], default: str = "d") -> str:
-    """Numero digitado vira o codigo; Enter sozinho ou algo invalido = 'default' (falha fechada)."""
-    raw = (raw or "").strip()
-    if raw.isdigit() and 1 <= int(raw) <= len(codes):
-        return codes[int(raw) - 1]
-    return default
 
 
-def parse_budget(raw: str) -> int | None:
-    """Aceita '65000', '65k', '65.000', '65 mil' e devolve o numero de caracteres.
-
-    None quando nao e numero ou esta fora do intervalo util (8000 a 1000000).
-    """
-    texto = str(raw or "").strip().lower().replace(" ", "")
-    if not texto:
-        return None
-    multiplicador = 1
-    for sufixo in ("mil", "k"):
-        if texto.endswith(sufixo):
-            multiplicador = 1000
-            texto = texto[: -len(sufixo)]
-            break
-    texto = texto.replace(".", "").replace(",", "")
-    if not texto.isdigit():
-        return None
-    valor = int(texto) * multiplicador
-    return valor if 8000 <= valor <= 1000000 else None
 
 
-def parse_teto(raw: str) -> int | None:
-    """Passos por pedido: 0 = sem limite; 1 a 1000. None = nao entendi.
 
-    Palavra tambem vale ("sem", "ilimitado", "off"...), porque quem digita pode ser
-    crianca ou pessoa idosa: o comando nao pode exigir que ela saiba o numero certo.
-    """
-    texto = str(raw or "").strip().lower().replace(" ", "")
-    if not texto:
-        return None
-    for palavra in ("sem", "semlimite", "ilimitado", "infinito", "off", "none",
-                    "unlimited", "sin", "sinlimite", "sempre"):
-        if texto == palavra:
-            return 0
-    texto = texto.replace(".", "").replace(",", "")
-    if not texto.isdigit():
-        return None
-    valor = int(texto)
-    return valor if 0 <= valor <= 1000 else None
-
-def parse_temperatura(raw: str) -> float | None:
-    """Temperatura do modelo: 0 a 2. None = nao entendi.
-
-    0 = sempre a mesma resposta (greedy); 0.3 e o padrao de fabrica; acima de 2
-    nenhum servidor aceita. Palavra tambem vale ("padrao", "default"), porque quem
-    digita pode querer desfazer sem lembrar o numero.
-    """
-    texto = str(raw or "").strip().lower().replace(" ", "")
-    if not texto:
-        return None
-    for palavra in ("padrao", "default", "normal"):
-        if texto == palavra:
-            return DEFAULT_TEMPERATURE
-    texto = texto.replace(",", ".")
-    try:
-        valor = float(texto)
-    except ValueError:
-        return None
-    if valor != valor or valor in (float("inf"), float("-inf")):   # NaN/inf
-        return None
-    return valor if 0.0 <= valor <= 2.0 else None
 
 
 class ConsoleSink:
@@ -519,6 +451,10 @@ class ChatCore:
 
     def __init__(self, cfg: dict, sink, llm: LLM | None = None):
         self.cfg = cfg
+        try:   # rascunho e' conforto: poda as pastas velhas do tmp sem barulho
+            limpeza.podar_sub_tmp()
+        except Exception:
+            pass
         i18n.set_lang(cfg.get("lang"))   # toda frase da tela sai no idioma salvo
         self.sink = sink
         self.llm = llm or LLM(cfg)
@@ -1304,6 +1240,746 @@ class ChatCore:
             self.sink.line(t("cmd.ditar.revisar_simples"), style="dim")
         return "continue"
 
+    def _cmd_conversa(self, what: str, rest: str):
+        """Ramos de comando deste grupo - mesmo codigo de antes,
+        movido sem mudar comportamento (Fatia 2 do item 3)."""
+        if what == "exit":
+
+            voz.parar()        # sair cala a voz antes de fechar a tela
+            return "exit"
+
+        elif what == "screen":
+
+            # No terminal esta linha nem chega aqui: cli e tela fixa
+            # interceptam /tela antes do nucleo. Quem cai neste ramo ja
+            # esta NA tela do navegador e pediu para abri-la de novo -
+            # responder o caminho de volta e melhor que "nao entendi".
+            self.sink.line(t("cmd.screen.here"), style="cyan")
+
+        elif what == "help":
+
+            self.sink.border()   # abre a lista
+            for seg_line in help_lines():
+                self.sink.parts(seg_line)
+            self.sink.border()   # fecha a lista
+
+        elif what == "new":
+
+            guardada = self.agent.new_session()
+            self.pending_attach = None
+            self.pending_image = None
+            self.sink.line(t("cmd.new.done"), style="dim")
+            if guardada is not None:
+                # /nova nao apaga mais: a conversa anterior entra na lista.
+                self.sink.line(t("cmd.new.saved", listar=i18n.cmd("sessions"),
+                                 abrir=i18n.cmd("open")), style="dim")
+            self.print_ctx()   # rodape tem que mostrar a leitura nova na hora, nao a velha
+
+        elif what == "sessions":
+
+            # Lista as conversas guardadas (mais recente primeiro). O numero de
+            # cada uma e' o que o /abrir aceita; a data evita abrir a errada.
+            guardadas = self.agent.sessoes_guardadas()
+            self.sink.border()
+            if not guardadas:
+                self.sink.line(t("cmd.sessions.none", cmd=i18n.cmd("new")),
+                               style="dim")
+            else:
+                self.sink.line(t("cmd.sessions.title"), style="bold")
+                for item in guardadas:
+                    self.sink.line(t("cmd.sessions.line", n=item["n"],
+                                     data=item["data"], titulo=item["titulo"],
+                                     msgs=item["msgs"]))
+                self.sink.line(t("cmd.sessions.hint", cmd=i18n.cmd("open")),
+                               style="dim")
+            self.sink.border()
+
+        elif what == "open":
+
+            self._abrir_sessao(rest)
+
+
+    def _cmd_memoria_e_arquivos(self, what: str, rest: str):
+        """Ramos de comando deste grupo - mesmo codigo de antes,
+        movido sem mudar comportamento (Fatia 2 do item 3)."""
+        if what == "mem" and rest:
+
+            from .tools import memory
+
+            self.sink.line(memory.add(rest, target="user"))
+
+        elif what == "check":
+
+            # Conferidor de formato (item 8): sem argumento, cada /conferir inverte
+            # (mesma logica de /voz e /aviso - quem usa TEO digita pouco).
+            alvo_c = rest.lower()
+            if alvo_c in ("liga", "ligar", "on", "enable", "activar", "activa",
+                          "sim", "yes", "si"):
+                novo_c = True
+            elif alvo_c in ("desliga", "desligar", "off", "parar", "disable",
+                            "desactivar", "desactiva", "apagar", "nao", "no"):
+                novo_c = False
+            elif not rest:
+                novo_c = not bool(self.cfg.get("format_checker", True))
+            else:
+                self.sink.line(t("check.ja",
+                                 estado=t("check.desligado")), style="yellow")
+                return "continue"
+            self.cfg["format_checker"] = novo_c
+            save_config(self.cfg)
+            self.sink.line(t("check.on" if novo_c else "check.off"), style="cyan")
+
+        elif what == "find":
+
+            self._buscar_na_conversa(rest)
+
+        elif what == "export":
+
+            self._exportar_conversa(rest)
+
+        elif what == "error":
+
+            self._mostrar_ultimo_erro()
+
+        elif what == "reserve":
+
+            # Provedor de reserva: nome de um perfil salvo (config["profiles"]).
+            # Sem argumento mostra a lista e o atual; com numero/nome define;
+            # "off" desliga. A troca automatica mora no Agent (uma vez por turno).
+            from .config import list_profiles as lp
+
+            nomes_r = lp(self.cfg)
+            if not rest:
+                if not nomes_r:
+                    self.sink.line(t("cmd.reserva.empty",
+                                     cmd_provedor=i18n.cmd("provider")),
+                                   style="yellow")
+                    return "continue"
+                self._list_profiles()
+                atuais = [n for n in (self.cfg.get("fallback_profiles") or [])
+                          if n in nomes_r]
+                estado_r = ", ".join(atuais) if atuais else t("onoff.off")
+                self.sink.line(t("cmd.reserva.show", atual=estado_r,
+                                 cmd=i18n.cmd("reserve")), style="cyan")
+            elif rest.lower() in ("off", "desliga", "desligar", "nao", "no",
+                                  "none", "apagar"):
+                self.cfg["fallback_profiles"] = []
+                save_config(self.cfg)
+                self.sink.line(t("cmd.reserva.off"), style="cyan")
+            else:
+                alvo_r = rest
+                if rest.isdigit() and 1 <= int(rest) <= len(nomes_r):
+                    alvo_r = nomes_r[int(rest) - 1]
+                if alvo_r not in nomes_r:
+                    self.sink.line(t("cmd.reserva.bad", cmd=i18n.cmd("reserve")),
+                                   style="yellow")
+                    return "continue"
+                self.cfg["fallback_profiles"] = [alvo_r]
+                save_config(self.cfg)
+                self.sink.line(t("cmd.reserva.set", perfil=alvo_r), style="cyan")
+
+        elif what == "handoff":
+
+            self._passar_adiante(rest)
+
+        elif what == "clean":
+
+            # Rascunhos do TEO: scripts do run_python, textos da voz, temporarios
+            # dos comandos. Nada de conversa/memoria/skills mora aqui.
+            # `/limpar 5GB` NAO apaga: muda a partir de que tamanho a abertura
+            # avisa (o mesmo aviso do tamanho cheio). Sao dois usos distintos de
+            # proposito - apagar continua sendo o comando sozinho.
+            alvo_gb = limpeza.gb_de_texto(rest) if rest else None
+            if alvo_gb is not None:
+                self.cfg["scratch_aviso_gb"] = alvo_gb
+                save_config(self.cfg)
+                self.sink.line(t("cmd.clean.set", gb=limpeza.gb_legivel(alvo_gb),
+                                 cmd=i18n.cmd("clean")), style="cyan")
+                quantos, tamanho = limpeza.varrer()
+                if quantos and tamanho >= int(alvo_gb * limpeza.GB):
+                    # Ja passou do numero novo: mostra agora, sem esperar a proxima
+                    # abertura (a pessoa acabou de pedir esse tamanho).
+                    self.sink.line(t("cmd.scratch.aviso",
+                                     size=limpeza.tamanho_legivel(tamanho),
+                                     gb=limpeza.gb_legivel(alvo_gb),
+                                     cmd=i18n.cmd("clean")), style="yellow")
+                return "continue"
+            quantos, tamanho = limpeza.varrer()
+            if not quantos:
+                self.sink.line(t("cmd.clean.empty"), style="dim")
+                return "continue"
+            tam_txt = limpeza.tamanho_legivel(tamanho)
+            apagar = str(rest).strip().lower() in ("sim", "yes", "si", "s", "sì")
+            if rest and not apagar:
+                self.sink.line(t("cmd.clean.bad", cmd=i18n.cmd("clean")),
+                               style="yellow")
+                return "continue"
+            if not apagar:
+                if hasattr(self.sink, "ask_choice"):
+                    escolha = self.sink.ask_choice(
+                        t("cmd.clean.title"),
+                        t("cmd.clean.ask", n=quantos, size=tam_txt),
+                        [t("cmd.clean.yes"), t("cmd.clean.no")],
+                    )
+                    apagar = escolha == t("cmd.clean.yes")
+                else:
+                    # Sem menu: nunca apagar sozinho. Ensina o jeito certo.
+                    self.sink.line(t("cmd.clean.ask", n=quantos, size=tam_txt))
+                    self.sink.line(t("cmd.clean.confirm_hint",
+                                     cmd=i18n.cmd("clean")), style="dim")
+                    return "continue"
+            if not apagar:
+                self.sink.line(t("cmd.clean.cancel"), style="dim")
+                return "continue"
+            apagados, liberado = limpeza.limpar()
+            self.sink.line(t("cmd.clean.ok", n=apagados,
+                             size=limpeza.tamanho_legivel(liberado),
+                             nota=t("cmd.clean.nota")), style="cyan")
+
+        elif what == "background":
+
+            alvo_f = tela.nome_do_texto(rest) if rest else None
+            if rest and not alvo_f:
+                self.sink.line(t("cmd.fundo.bad", cmd=i18n.cmd("background")),
+                               style="yellow")
+                return "continue"
+            if not rest:
+                opcoes_f = [t("cor." + nome) for nome in tela.NOMES]
+                if hasattr(self.sink, "ask_choice"):
+                    escolha_f = self.sink.ask_choice(
+                        t("cmd.fundo.title"),
+                        t("cmd.fundo.ask", first=opcoes_f[0]), opcoes_f)
+                    if escolha_f in opcoes_f:
+                        alvo_f = tela.NOMES[opcoes_f.index(escolha_f)]
+                if not alvo_f:
+                    # Sem menu: mostra o atual e as opcoes numa linha so.
+                    self.sink.line(t("cmd.fundo.list",
+                                     atual=t("cor." + tela.cor(self.cfg)),
+                                     cores=", ".join(t("cor." + n) for n in tela.NOMES),
+                                     cmd=i18n.cmd("background")))
+                    return "continue"
+            if not alvo_f:
+                return "continue"
+            self.cfg["cor_fundo"] = alvo_f
+            save_config(self.cfg)
+            aplicar = getattr(self.sink, "aplicar_tema", None)
+            if aplicar:
+                aplicar()          # pinta a tela AGORA, sem precisar reabrir
+            if alvo_f == "padrao":
+                self.sink.line(t("cmd.fundo.off"), style="cyan")
+            else:
+                self.sink.line(t("cmd.fundo.now", cor=t("cor." + alvo_f),
+                                 cmd=i18n.cmd("background")), style="cyan")
+
+
+    def _cmd_ajustes(self, what: str, rest: str):
+        """Ramos de comando deste grupo - mesmo codigo de antes,
+        movido sem mudar comportamento (Fatia 2 do item 3)."""
+        if what == "zoom":
+
+            # Tamanho da TELA DO NAVEGADOR (a do terminal e /fonte). Vale para
+            # notebook pequeno: a 100% o rodape fica cortado e some a dica.
+            zooms = (75, 90, 100, 110, 125)
+            bruto = self.cfg.get("zoom_web", "auto")
+            atual = int(bruto) if str(bruto).isdigit() else "auto"
+            pedaco = rest.strip().replace("%", "").lower()
+            if not pedaco:
+                if atual == "auto":
+                    self.sink.line(t("cmd.zoom.list_auto", cmd=i18n.cmd("zoom")),
+                                   style="cyan")
+                else:
+                    self.sink.line(t("cmd.zoom.list", atual=atual,
+                                     cmd=i18n.cmd("zoom")), style="cyan")
+                if not getattr(self.sink, "tela_navegador", False):
+                    self.sink.line(t("cmd.zoom.terminal", cmd=i18n.cmd("zoom"),
+                                     fonte=i18n.cmd("font")), style="dim")
+            elif pedaco in ("auto", "automatico", "automatic"):
+                self.cfg["zoom_web"] = "auto"
+                save_config(self.cfg)
+                self.sink.line(t("cmd.zoom.auto_now"), style="cyan")
+            elif pedaco.isdigit() and int(pedaco) in zooms:
+                novo = int(pedaco)
+                self.cfg["zoom_web"] = novo
+                save_config(self.cfg)
+                self.sink.line(t("cmd.zoom.now", atual=novo), style="cyan")
+            else:
+                self.sink.line(t("cmd.zoom.bad", cmd=i18n.cmd("zoom")),
+                               style="yellow")
+
+        elif what == "site":
+
+            # Navegador proprio do TEO para site com login. Quem entra no site e
+            # a PESSOA (na janela que este comando abre); o TEO so le depois.
+            from .tools import pagina as pagina_mod
+
+            pedaco = rest.strip()
+            pedaco_l = pedaco.lower()
+            cmd_site = i18n.cmd("site")
+            if pedaco_l in ("esquecer", "limpar", "apagar", "forget"):
+                total = pagina_mod.esquecer_logins()
+                self.sink.line(t("cmd.site.esquecer_ok", n=total) if total
+                               else t("cmd.site.nada"),
+                               style="cyan" if total else "dim")
+            elif pedaco_l in ("fechar", "close", "cerrar"):
+                # Fecha a janela do TEO (o login vivo some junto, de proposito).
+                if pagina_mod.fechar_janela():
+                    self.sink.line(t("cmd.site.fechar_ok"), style="cyan")
+                else:
+                    self.sink.line(t("cmd.site.fechar_nada"), style="dim")
+            elif pedaco_l.startswith(("abrir", "open")):
+                alvo_site = pedaco.split(maxsplit=1)[1].strip() if " " in pedaco else ""
+                if not alvo_site.startswith(("http://", "https://")):
+                    self.sink.line(t("cmd.site.uso", cmd=cmd_site), style="yellow")
+                else:
+                    ok_abrir, detalhe = pagina_mod.abrir_janela(alvo_site)
+                    if ok_abrir:
+                        self.sink.line(t("cmd.site.abrir", url=alvo_site), style="cyan")
+                        if detalhe.startswith("safari"):
+                            self.sink.line(t("cmd.site.safari"), style="yellow")
+                    else:
+                        self.sink.line(t("cmd.site.abrir_falhou", erro=detalhe),
+                                       style="yellow")
+            elif not pedaco:
+                casa = pagina_mod.BGH_HOME / "navegador"
+                total = (sum(1 for item in casa.rglob("*") if item.is_file())
+                         if casa.exists() else 0)
+                atual = pagina_mod.janela_aberta()
+                if atual:
+                    porta, _estado = atual
+                    abas = pagina_mod.cdp.abas(porta)
+                    lista = ", ".join(str(a.get("url") or "?") for a in abas[:3]) or "-"
+                    self.sink.line(t("cmd.site.status_janela", n=len(abas),
+                                     urls=lista, cmd=cmd_site), style="cyan")
+                elif total:
+                    self.sink.line(t("cmd.site.status", n=total, cmd=cmd_site),
+                                   style="cyan")
+                else:
+                    self.sink.line(t("cmd.site.status_vazio", cmd=cmd_site),
+                                   style="dim")
+            else:
+                self.sink.line(t("cmd.site.uso", cmd=cmd_site), style="yellow")
+
+        elif what == "model":
+
+            if not rest:
+                self._list_models()   # sozinho lista; nome ou numero trocam
+            else:
+                alvo2 = rest
+                if rest.isdigit() and self.model_list:
+                    idx = int(rest) - 1
+                    if 0 <= idx < len(self.model_list):
+                        alvo2 = self.model_list[idx]
+                    else:
+                        self.sink.line(t("cmd.model.off_list",
+                                         model=i18n.cmd("model")))
+                        return "continue"
+                self.cfg["model"] = alvo2
+                save_config(self.cfg)
+                # Perfil salvo anda junto: sem isso, trocar de provedor depois
+                # devolvia o modelo antigo sem avisar.
+                sync_profile(self.cfg)
+                self.sink.line(t("cmd.model.now", model=alvo2), style="cyan")
+                # Antes do menu de pensamento: a linha de cima da tela ja pode
+                # mostrar o modelo novo enquanto a pessoa escolhe.
+                self._avisar_modelo()
+                self._ask_thinking_level()
+                self._refresh_server_context(troca=True, render=True)
+
+        elif what == "provider":
+
+            if not rest:
+                self._list_profiles()   # sozinho lista
+            else:
+                from .config import list_profiles as lp, set_active_profile
+
+                names = lp(self.cfg)
+                alvo3 = rest
+                if rest.isdigit() and 1 <= int(rest) <= len(names):
+                    alvo3 = names[int(rest) - 1]
+                if set_active_profile(self.cfg, alvo3):
+                    self.llm = LLM(self.cfg)
+                    self.agent.llm = self.llm
+                    prof = self.cfg["profiles"][alvo3]
+                    self.sink.line(t("cmd.provider.now", name=alvo3,
+                                     model=prof["model"],
+                                     base_url=prof["base_url"]), style="cyan")
+                    self._avisar_modelo()
+                    self._ask_thinking_level()
+                    self._refresh_server_context(troca=True, render=True)
+                else:
+                    self.sink.line(t("cmd.provider.not_found",
+                                     provider=i18n.cmd("provider")))
+
+        elif what == "thinking":
+
+            levels = ("auto", "off", "minimum", "low", "medium", "high",
+                      "xhigh", "max", "ultra")
+            alvo_t = rest.lower()
+            if alvo_t in ("liga", "ligar", "on", "enable", "show", "mostrar",
+                          "activar", "activa", "encender"):
+                # Controla a TELA: mostra o bloco cinza. O que vai ao servidor nao muda.
+                self.cfg["show_thinking"] = True
+                save_config(self.cfg)
+                self.sink.line(t("cmd.thinking.on"), style="cyan")
+            elif alvo_t in ("desliga", "desligar", "parar", "hide", "esconder",
+                            "ocultar", "disable", "desactivar", "desactiva",
+                            "apagar"):
+                # Controla a TELA: esconde o bloco cinza. O modelo segue pensando
+                # (em provedores hospedados quem decide pensar e o provedor).
+                self.cfg["show_thinking"] = False
+                save_config(self.cfg)
+                self.sink.line(t("cmd.thinking.off"), style="cyan")
+            elif alvo_t in levels:
+                self.cfg["thinking"] = alvo_t
+                save_config(self.cfg)
+                self.llm.cfg["thinking"] = alvo_t
+                self.sink.line(t("cmd.thinking.level", level=alvo_t), style="cyan")
+            elif not rest:
+                # (nome diferente de "tela": bgh/tela.py e o modulo de cores/fonte)
+                estado_tela = (t("onoff.on") if self.cfg.get("show_thinking", True)
+                        else t("onoff.off"))
+                self.sink.line(t("cmd.thinking.status", onoff=estado_tela,
+                                 level=self.cfg.get("thinking", "auto"),
+                                 cmd=i18n.cmd("thinking")))
+            else:
+                self.sink.line(t("cmd.thinking.bad", cmd=i18n.cmd("thinking")))
+
+        elif what == "stage":
+
+            alvo_p = rest.lower()
+            if alvo_p in ("liga", "ligar", "on", "enable", "show", "mostrar",
+                          "activar", "activa", "encender"):
+                self.cfg["palco"] = True
+                save_config(self.cfg)
+                self.sink.line(t("cmd.stage.on"), style="cyan")
+            elif alvo_p in ("desliga", "desligar", "parar", "off", "hide",
+                            "esconder", "ocultar", "disable", "desactivar",
+                            "desactiva", "apagar"):
+                self.cfg["palco"] = False
+                save_config(self.cfg)
+                self.sink.line(t("cmd.stage.off"), style="cyan")
+            elif not rest:
+                estado = (t("onoff.on") if self.cfg.get("palco", True)
+                          else t("onoff.off"))
+                self.sink.line(t("cmd.stage.status", onoff=estado,
+                                 cmd=i18n.cmd("stage")))
+            else:
+                self.sink.line(t("cmd.stage.bad", cmd=i18n.cmd("stage")),
+                               style="yellow")
+
+        elif what == "ctx":
+
+            if rest:
+                novo = parse_budget(rest)
+                if novo is None:
+                    # Silenciar argumento era lido como bug na maquina do cliente.
+                    self.sink.line(t("cmd.ctx.bad", ctx=i18n.cmd("ctx")),
+                                   style="yellow")
+                else:
+                    self.cfg["context_budget_chars"] = novo
+                    for dono in (self.agent, self.llm):
+                        if (getattr(dono, "cfg", None) is not None
+                                and dono.cfg is not self.cfg):
+                            dono.cfg["context_budget_chars"] = novo
+                    save_config(self.cfg)
+                    self.sink.line(t("cmd.ctx.set", n=novo), style="cyan")
+            self.print_ctx()
+
+        elif what == "teto":
+
+            # Quantos passos o TEO pode dar antes de chamar a pessoa para continuar.
+            # Sem argumento mostra o valor; 0 = sem limite.
+            if not rest:
+                self.sink.line(
+                    t("cmd.teto.show",
+                      teto=int(self.cfg.get("max_tool_rounds_teto", 120)),
+                      cmd=i18n.cmd("teto")), style="cyan")
+            else:
+                novo_t = parse_teto(rest)
+                if novo_t is None:
+                    self.sink.line(t("cmd.teto.bad", cmd=i18n.cmd("teto")),
+                                   style="yellow")
+                else:
+                    etapa = max(1, int(self.cfg.get("max_tool_rounds", 20)))
+                    if novo_t and novo_t < etapa:
+                        # Teto abaixo da etapa nao valeria na pratica: a etapa desce
+                        # junto (a pessoa nao precisa saber que existem duas contas).
+                        etapa = novo_t
+                    self.cfg["max_tool_rounds"] = etapa
+                    self.cfg["max_tool_rounds_teto"] = novo_t
+                    for dono in (self.agent, self.llm):
+                        dono_cfg = getattr(dono, "cfg", None)
+                        if dono_cfg is not None and dono_cfg is not self.cfg:
+                            dono_cfg["max_tool_rounds"] = etapa
+                            dono_cfg["max_tool_rounds_teto"] = novo_t
+                    save_config(self.cfg)
+                    if novo_t == 0:
+                        self.sink.line(t("cmd.teto.no_wall"), style="cyan")
+                    else:
+                        self.sink.line(t("cmd.teto.set", teto=novo_t),
+                                       style="cyan")
+
+        elif what == "temperature":
+
+            # O quanto o modelo pode variar (0 = sempre igual; padrao 0.3).
+            # Sem argumento mostra o valor; "padrao" desfaz sem lembrar o numero.
+            if not rest:
+                self.sink.line(
+                    t("cmd.temperature.show",
+                      temp=float(self.cfg.get("temperature", DEFAULT_TEMPERATURE)),
+                      cmd=i18n.cmd("temperature")), style="cyan")
+            else:
+                nova_temp = parse_temperatura(rest)
+                if nova_temp is None:
+                    self.sink.line(t("cmd.temperature.bad",
+                                     cmd=i18n.cmd("temperature")), style="yellow")
+                else:
+                    self.cfg["temperature"] = nova_temp
+                    save_config(self.cfg)
+                    dono_cfg = getattr(self.llm, "cfg", None)
+                    if isinstance(dono_cfg, dict):
+                        dono_cfg["temperature"] = nova_temp
+                    self.sink.line(t("cmd.temperature.set", temp=nova_temp),
+                                   style="cyan")
+
+        elif what == "lang":
+
+            if rest:
+                codigo = i18n.lang_from_answer(rest)
+                if codigo is None:
+                    self.sink.line(t("lang.bad"))
+                else:
+                    self._set_lang(codigo)
+            else:
+                opcoes = i18n.lang_options()
+                escolha = self.sink.ask_choice(
+                    t("lang.title"),
+                    t("lang.ask", first=opcoes[0]),
+                    opcoes,
+                )
+                if escolha in opcoes:
+                    self._set_lang(i18n.LANGS[opcoes.index(escolha)])
+
+        elif what == "voice":
+
+            # Acessibilidade: le a resposta em voz alta com a voz do SISTEMA.
+            # Sem argumento, cada /voz inverte o estado (mais facil de lembrar).
+            alvo_v = rest.lower()
+            if alvo_v in ("liga", "ligar", "on", "enable", "activar", "activa",
+                          "encender", "sim", "yes", "si"):
+                novo_v = True
+            elif alvo_v in ("desliga", "desligar", "off", "parar", "disable",
+                            "desactivar", "desactiva", "apagar", "nao", "no"):
+                novo_v = False
+            elif not rest:
+                novo_v = not bool(self.cfg.get("voz", False))
+            else:
+                self.sink.line(t("cmd.voz.bad", cmd=i18n.cmd("voice")),
+                               style="yellow")
+                return "continue"
+            if novo_v and not voz.disponivel():
+                # Nao ha como falar nesta maquina: avisa e NAO liga. Ligar sem voz
+                # deixaria a barra dizendo "voz ligada" com a tela muda.
+                self.cfg["voz"] = False
+                save_config(self.cfg)
+                self.sink.line(t("cmd.voz.no_backend"), style="yellow")
+                return "continue"
+            self.cfg["voz"] = novo_v
+            save_config(self.cfg)
+            if not novo_v:
+                voz.parar()
+                self.sink.line(t("cmd.voz.off"), style="cyan")
+            else:
+                self.sink.line(t("cmd.voz.on", voz=voz.nome_do_backend(),
+                                 cmd=i18n.cmd("voice")), style="cyan")
+                voz.falar(t("cmd.voz.hello"))
+
+        elif what == "notify":
+
+            # Acessibilidade: som + notificacao do sistema quando o TEO para e
+            # espera a pessoa (licenca) ou termina um turno demorado. Sem
+            # argumento, cada /aviso inverte o estado (igual ao /voz).
+            alvo_n = rest.lower()
+            if alvo_n in ("liga", "ligar", "on", "enable", "activar", "activa",
+                          "encender", "sim", "yes", "si"):
+                novo_n = True
+            elif alvo_n in ("desliga", "desligar", "off", "parar", "disable",
+                            "desactivar", "desactiva", "apagar", "nao", "no"):
+                novo_n = False
+            elif not rest:
+                novo_n = not bool(self.cfg.get("notify", True))
+            else:
+                self.sink.line(t("cmd.aviso.bad", cmd=i18n.cmd("notify")),
+                               style="yellow")
+                return "continue"
+            self.cfg["notify"] = novo_n
+            save_config(self.cfg)
+            self.sink.line(t("cmd.aviso.on" if novo_n else "cmd.aviso.off"),
+                           style="cyan")
+
+        elif what == "simple":
+
+            # Tela para crianca/idoso: sem trilha do pedido e sem nome da
+            # ferramenta. Sem argumento, cada /simples inverte (igual /voz).
+            alvo_s = rest.lower()
+            if alvo_s in ("liga", "ligar", "on", "enable", "activar", "activa",
+                          "encender", "sim", "yes", "si"):
+                novo_s = True
+            elif alvo_s in ("desliga", "desligar", "off", "parar", "disable",
+                            "desactivar", "desactiva", "apagar", "nao", "no"):
+                novo_s = False
+            elif not rest:
+                novo_s = not bool(self.cfg.get("tela_simples", False))
+            else:
+                self.sink.line(t("cmd.simples.bad", cmd=i18n.cmd("simple")),
+                               style="yellow")
+                return "continue"
+            self.cfg["tela_simples"] = novo_s
+            save_config(self.cfg)
+            marcar = getattr(self.sink, "aplicar_simples", None)
+            if callable(marcar):
+                marcar(novo_s)   # a tela troca na hora, sem reiniciar
+            self.sink.line(t("cmd.simples.on" if novo_s else "cmd.simples.off"),
+                           style="cyan")
+
+        elif what == "font":
+
+            novo_n = tela.nivel_do_texto(rest) if rest else None
+            if rest and novo_n is None:
+                self.sink.line(t("cmd.fonte.bad", cmd=i18n.cmd("font")),
+                               style="yellow")
+                return "continue"
+            if not rest:
+                opcoes_n = [t("fonte." + tela.NIVEIS[n]) for n in sorted(tela.NIVEIS)]
+                if hasattr(self.sink, "ask_choice"):
+                    escolha_n = self.sink.ask_choice(
+                        t("cmd.fonte.title"),
+                        t("cmd.fonte.ask", first=opcoes_n[0]), opcoes_n)
+                    if escolha_n in opcoes_n:
+                        novo_n = sorted(tela.NIVEIS)[opcoes_n.index(escolha_n)]
+                if novo_n is None:
+                    self.sink.line(t("cmd.fonte.list",
+                                     atual=t("fonte." + tela.NIVEIS[tela.nivel(self.cfg)]),
+                                     niveis=", ".join(
+                                         f"{n} {t('fonte.' + tela.NIVEIS[n])}"
+                                         for n in sorted(tela.NIVEIS)),
+                                     cmd=i18n.cmd("font")))
+                    return "continue"
+            if novo_n is None:
+                return "continue"
+            self.cfg["fonte"] = novo_n
+            save_config(self.cfg)
+            nome_n = t("fonte." + tela.NIVEIS[novo_n])
+            if os.name == "nt":
+                # Windows: a altura da letra muda de verdade, na hora.
+                if tela.fonte_windows(novo_n):
+                    self.sink.line(t("cmd.fonte.now_win", nivel=nome_n), style="cyan")
+                else:
+                    self.sink.line(t("cmd.fonte.teclas",
+                                     teclas=tela.teclas_do_terminal("")), style="yellow")
+            elif tela.reabrir(novo_n):
+                # Linux/macOS: janela nova do terminal com zoom; esta fecha em seguida.
+                self.sink.line(t("cmd.fonte.now_linux", nivel=nome_n), style="cyan")
+                return "exit"
+            else:
+                self.sink.line(t("cmd.fonte.teclas",
+                                 teclas=tela.teclas_do_terminal(tela.terminal_atual())),
+                               style="yellow")
+
+        elif what == "dictate":
+
+            return self.ditar(forcar_baixar=str(rest).strip().lower()
+                              in ("baixar", "download", "bajar"))
+
+
+    def _cmd_manutencao(self, what: str, rest: str):
+        """Ramos de comando deste grupo - mesmo codigo de antes,
+        movido sem mudar comportamento (Fatia 2 do item 3)."""
+        if what == "skills":
+
+            from .tools.skills import discover, index_lines
+
+            lines = index_lines(discover())
+            self.sink.line("\n".join(f"- {line}" for line in lines)
+                           or t("cmd.skills.empty"))
+
+        elif what == "about":
+
+            # Quem fez, por que o nome e os agradecimentos (bloco fechado,
+            # como a ajuda: abre e fecha com a regua '=').
+            from . import __version__
+
+            self.sink.border()
+            self.sink.line(t("cmd.sobre.title"), style="an")
+            self.sink.line("")
+            self.sink.line(t("cmd.sobre.texto"))
+            self.sink.line(t("cmd.sobre.agradece"))
+            self.sink.line("")
+            self.sink.line(t("cmd.sobre.rodape", version=__version__,
+                             repo="github.com/cvillada/br_gateway_harness"),
+                           style="dim")
+            self.sink.border()
+
+        elif what == "setup":
+
+            return self._run_setup_wizard()
+
+        elif what == "doctor":
+
+            from .cli import doctor_report
+
+            doctor_report(lambda texto: self.sink.line(str(texto)))
+
+        elif what == "update":
+
+            from . import __version__
+            from .updater import (apply_update, fetch_latest, garantir_dependencias,
+                                  python_bin, update_needed)
+
+            info, err_upd = fetch_latest()
+            if info is None or err_upd:
+                self.sink.line(t("cmd.update.check_fail", err=err_upd),
+                               style="yellow")
+                return "continue"
+            if not update_needed(__version__, info["version"]):
+                # Mesma versao: avisa que esta atualizado e pronto, sem oferecer instalacao.
+                self.sink.line(t("cmd.update.uptodate", version=info["version"]),
+                               style="cyan")
+                return "continue"
+            if not python_bin():
+                # Aberto pelo icone/arquivo executavel: nao ha pip por dentro para atualizar.
+                self.sink.line(t("cmd.update.no_pip", version=info["version"]),
+                               style="yellow")
+                return "continue"
+            escolha = None
+            if hasattr(self.sink, "ask_choice"):
+                escolha = self.sink.ask_choice(
+                    t("cmd.update.title"),
+                    t("cmd.update.ask", new=info["version"], cur=__version__),
+                    [t("cmd.update.yes"), t("cmd.update.no")],
+                )
+            if escolha != t("cmd.update.yes"):
+                self.sink.line(t("cmd.update.cancelled"), style="dim")
+                return "continue"
+            self.sink.line(t("cmd.update.downloading", version=info["version"]),
+                           style="cyan")
+            ok_upd, msg_upd = apply_update(info["wheel_url"])
+            if ok_upd:
+                self.sink.line(t("cmd.update.done", version=info["version"],
+                                 exit=i18n.cmd("exit")), style="cyan")
+                # O wheel vai com --no-deps: sem esta passada, uma dependencia
+                # NOVA (ex.: vosk do ditado) nunca chegaria a quem atualiza.
+                ok_dep, msg_dep = garantir_dependencias()
+                if ok_dep:
+                    self.sink.line(t("upd.deps_ok"), style="dim")
+                else:
+                    self.sink.line(t("upd.deps_fail", erro=msg_dep), style="yellow")
+            else:
+                self.sink.line(t("cmd.update.failed", err=msg_upd), style="red")
+                self.sink.line(t("cmd.update.fallback"), style="yellow")
+        else:
+            self.sink.line(t("cmd.unknown", help=i18n.cmd("help")))
+
     def submit(self, text: str, anexos=None) -> str:
         """Processa uma linha digitada. Devolve 'continue' ou 'exit'.
 
@@ -1402,661 +2078,19 @@ class ChatCore:
             parts = text.split(maxsplit=1)
             what = i18n.canon(parts[0].lower().lstrip("/"))
             rest = parts[1].strip() if len(parts) > 1 else ""
-            if what == "exit":
-                voz.parar()        # sair cala a voz antes de fechar a tela
-                return "exit"
-            elif what == "screen":
-                # No terminal esta linha nem chega aqui: cli e tela fixa
-                # interceptam /tela antes do nucleo. Quem cai neste ramo ja
-                # esta NA tela do navegador e pediu para abri-la de novo -
-                # responder o caminho de volta e melhor que "nao entendi".
-                self.sink.line(t("cmd.screen.here"), style="cyan")
-            elif what == "help":
-                self.sink.border()   # abre a lista
-                for seg_line in help_lines():
-                    self.sink.parts(seg_line)
-                self.sink.border()   # fecha a lista
-            elif what == "new":
-                guardada = self.agent.new_session()
-                self.pending_attach = None
-                self.pending_image = None
-                self.sink.line(t("cmd.new.done"), style="dim")
-                if guardada is not None:
-                    # /nova nao apaga mais: a conversa anterior entra na lista.
-                    self.sink.line(t("cmd.new.saved", listar=i18n.cmd("sessions"),
-                                     abrir=i18n.cmd("open")), style="dim")
-                self.print_ctx()   # rodape tem que mostrar a leitura nova na hora, nao a velha
-            elif what == "sessions":
-                # Lista as conversas guardadas (mais recente primeiro). O numero de
-                # cada uma e' o que o /abrir aceita; a data evita abrir a errada.
-                guardadas = self.agent.sessoes_guardadas()
-                self.sink.border()
-                if not guardadas:
-                    self.sink.line(t("cmd.sessions.none", cmd=i18n.cmd("new")),
-                                   style="dim")
-                else:
-                    self.sink.line(t("cmd.sessions.title"), style="bold")
-                    for item in guardadas:
-                        self.sink.line(t("cmd.sessions.line", n=item["n"],
-                                         data=item["data"], titulo=item["titulo"],
-                                         msgs=item["msgs"]))
-                    self.sink.line(t("cmd.sessions.hint", cmd=i18n.cmd("open")),
-                                   style="dim")
-                self.sink.border()
-            elif what == "open":
-                self._abrir_sessao(rest)
-            elif what == "mem" and rest:
-                from .tools import memory
-
-                self.sink.line(memory.add(rest, target="user"))
-            elif what == "zoom":
-                # Tamanho da TELA DO NAVEGADOR (a do terminal e /fonte). Vale para
-                # notebook pequeno: a 100% o rodape fica cortado e some a dica.
-                zooms = (75, 90, 100, 110, 125)
-                bruto = self.cfg.get("zoom_web", "auto")
-                atual = int(bruto) if str(bruto).isdigit() else "auto"
-                pedaco = rest.strip().replace("%", "").lower()
-                if not pedaco:
-                    if atual == "auto":
-                        self.sink.line(t("cmd.zoom.list_auto", cmd=i18n.cmd("zoom")),
-                                       style="cyan")
-                    else:
-                        self.sink.line(t("cmd.zoom.list", atual=atual,
-                                         cmd=i18n.cmd("zoom")), style="cyan")
-                    if not getattr(self.sink, "tela_navegador", False):
-                        self.sink.line(t("cmd.zoom.terminal", cmd=i18n.cmd("zoom"),
-                                         fonte=i18n.cmd("font")), style="dim")
-                elif pedaco in ("auto", "automatico", "automatic"):
-                    self.cfg["zoom_web"] = "auto"
-                    save_config(self.cfg)
-                    self.sink.line(t("cmd.zoom.auto_now"), style="cyan")
-                elif pedaco.isdigit() and int(pedaco) in zooms:
-                    novo = int(pedaco)
-                    self.cfg["zoom_web"] = novo
-                    save_config(self.cfg)
-                    self.sink.line(t("cmd.zoom.now", atual=novo), style="cyan")
-                else:
-                    self.sink.line(t("cmd.zoom.bad", cmd=i18n.cmd("zoom")),
-                                   style="yellow")
-            elif what == "site":
-                # Navegador proprio do TEO para site com login. Quem entra no site e
-                # a PESSOA (na janela que este comando abre); o TEO so le depois.
-                from .tools import pagina as pagina_mod
-
-                pedaco = rest.strip()
-                pedaco_l = pedaco.lower()
-                cmd_site = i18n.cmd("site")
-                if pedaco_l in ("esquecer", "limpar", "apagar", "forget"):
-                    total = pagina_mod.esquecer_logins()
-                    self.sink.line(t("cmd.site.esquecer_ok", n=total) if total
-                                   else t("cmd.site.nada"),
-                                   style="cyan" if total else "dim")
-                elif pedaco_l in ("fechar", "close", "cerrar"):
-                    # Fecha a janela do TEO (o login vivo some junto, de proposito).
-                    if pagina_mod.fechar_janela():
-                        self.sink.line(t("cmd.site.fechar_ok"), style="cyan")
-                    else:
-                        self.sink.line(t("cmd.site.fechar_nada"), style="dim")
-                elif pedaco_l.startswith(("abrir", "open")):
-                    alvo_site = pedaco.split(maxsplit=1)[1].strip() if " " in pedaco else ""
-                    if not alvo_site.startswith(("http://", "https://")):
-                        self.sink.line(t("cmd.site.uso", cmd=cmd_site), style="yellow")
-                    else:
-                        ok_abrir, detalhe = pagina_mod.abrir_janela(alvo_site)
-                        if ok_abrir:
-                            self.sink.line(t("cmd.site.abrir", url=alvo_site), style="cyan")
-                            if detalhe.startswith("safari"):
-                                self.sink.line(t("cmd.site.safari"), style="yellow")
-                        else:
-                            self.sink.line(t("cmd.site.abrir_falhou", erro=detalhe),
-                                           style="yellow")
-                elif not pedaco:
-                    casa = pagina_mod.BGH_HOME / "navegador"
-                    total = (sum(1 for item in casa.rglob("*") if item.is_file())
-                             if casa.exists() else 0)
-                    atual = pagina_mod.janela_aberta()
-                    if atual:
-                        porta, _estado = atual
-                        abas = pagina_mod.cdp.abas(porta)
-                        lista = ", ".join(str(a.get("url") or "?") for a in abas[:3]) or "-"
-                        self.sink.line(t("cmd.site.status_janela", n=len(abas),
-                                         urls=lista, cmd=cmd_site), style="cyan")
-                    elif total:
-                        self.sink.line(t("cmd.site.status", n=total, cmd=cmd_site),
-                                       style="cyan")
-                    else:
-                        self.sink.line(t("cmd.site.status_vazio", cmd=cmd_site),
-                                       style="dim")
-                else:
-                    self.sink.line(t("cmd.site.uso", cmd=cmd_site), style="yellow")
-            elif what == "skills":
-                from .tools.skills import discover, index_lines
-
-                lines = index_lines(discover())
-                self.sink.line("\n".join(f"- {line}" for line in lines)
-                               or t("cmd.skills.empty"))
-            elif what == "model":
-                if not rest:
-                    self._list_models()   # sozinho lista; nome ou numero trocam
-                else:
-                    alvo2 = rest
-                    if rest.isdigit() and self.model_list:
-                        idx = int(rest) - 1
-                        if 0 <= idx < len(self.model_list):
-                            alvo2 = self.model_list[idx]
-                        else:
-                            self.sink.line(t("cmd.model.off_list",
-                                             model=i18n.cmd("model")))
-                            return "continue"
-                    self.cfg["model"] = alvo2
-                    save_config(self.cfg)
-                    # Perfil salvo anda junto: sem isso, trocar de provedor depois
-                    # devolvia o modelo antigo sem avisar.
-                    sync_profile(self.cfg)
-                    self.sink.line(t("cmd.model.now", model=alvo2), style="cyan")
-                    # Antes do menu de pensamento: a linha de cima da tela ja pode
-                    # mostrar o modelo novo enquanto a pessoa escolhe.
-                    self._avisar_modelo()
-                    self._ask_thinking_level()
-                    self._refresh_server_context(troca=True, render=True)
-            elif what == "provider":
-                if not rest:
-                    self._list_profiles()   # sozinho lista
-                else:
-                    from .config import list_profiles as lp, set_active_profile
-
-                    names = lp(self.cfg)
-                    alvo3 = rest
-                    if rest.isdigit() and 1 <= int(rest) <= len(names):
-                        alvo3 = names[int(rest) - 1]
-                    if set_active_profile(self.cfg, alvo3):
-                        self.llm = LLM(self.cfg)
-                        self.agent.llm = self.llm
-                        prof = self.cfg["profiles"][alvo3]
-                        self.sink.line(t("cmd.provider.now", name=alvo3,
-                                         model=prof["model"],
-                                         base_url=prof["base_url"]), style="cyan")
-                        self._avisar_modelo()
-                        self._ask_thinking_level()
-                        self._refresh_server_context(troca=True, render=True)
-                    else:
-                        self.sink.line(t("cmd.provider.not_found",
-                                         provider=i18n.cmd("provider")))
-            elif what == "thinking":
-                levels = ("auto", "off", "minimum", "low", "medium", "high",
-                          "xhigh", "max", "ultra")
-                alvo_t = rest.lower()
-                if alvo_t in ("liga", "ligar", "on", "enable", "show", "mostrar",
-                              "activar", "activa", "encender"):
-                    # Controla a TELA: mostra o bloco cinza. O que vai ao servidor nao muda.
-                    self.cfg["show_thinking"] = True
-                    save_config(self.cfg)
-                    self.sink.line(t("cmd.thinking.on"), style="cyan")
-                elif alvo_t in ("desliga", "desligar", "parar", "hide", "esconder",
-                                "ocultar", "disable", "desactivar", "desactiva",
-                                "apagar"):
-                    # Controla a TELA: esconde o bloco cinza. O modelo segue pensando
-                    # (em provedores hospedados quem decide pensar e o provedor).
-                    self.cfg["show_thinking"] = False
-                    save_config(self.cfg)
-                    self.sink.line(t("cmd.thinking.off"), style="cyan")
-                elif alvo_t in levels:
-                    self.cfg["thinking"] = alvo_t
-                    save_config(self.cfg)
-                    self.llm.cfg["thinking"] = alvo_t
-                    self.sink.line(t("cmd.thinking.level", level=alvo_t), style="cyan")
-                elif not rest:
-                    # (nome diferente de "tela": bgh/tela.py e o modulo de cores/fonte)
-                    estado_tela = (t("onoff.on") if self.cfg.get("show_thinking", True)
-                            else t("onoff.off"))
-                    self.sink.line(t("cmd.thinking.status", onoff=estado_tela,
-                                     level=self.cfg.get("thinking", "auto"),
-                                     cmd=i18n.cmd("thinking")))
-                else:
-                    self.sink.line(t("cmd.thinking.bad", cmd=i18n.cmd("thinking")))
-            elif what == "stage":
-                alvo_p = rest.lower()
-                if alvo_p in ("liga", "ligar", "on", "enable", "show", "mostrar",
-                              "activar", "activa", "encender"):
-                    self.cfg["palco"] = True
-                    save_config(self.cfg)
-                    self.sink.line(t("cmd.stage.on"), style="cyan")
-                elif alvo_p in ("desliga", "desligar", "parar", "off", "hide",
-                                "esconder", "ocultar", "disable", "desactivar",
-                                "desactiva", "apagar"):
-                    self.cfg["palco"] = False
-                    save_config(self.cfg)
-                    self.sink.line(t("cmd.stage.off"), style="cyan")
-                elif not rest:
-                    estado = (t("onoff.on") if self.cfg.get("palco", True)
-                              else t("onoff.off"))
-                    self.sink.line(t("cmd.stage.status", onoff=estado,
-                                     cmd=i18n.cmd("stage")))
-                else:
-                    self.sink.line(t("cmd.stage.bad", cmd=i18n.cmd("stage")),
-                                   style="yellow")
-            elif what == "ctx":
-                if rest:
-                    novo = parse_budget(rest)
-                    if novo is None:
-                        # Silenciar argumento era lido como bug na maquina do cliente.
-                        self.sink.line(t("cmd.ctx.bad", ctx=i18n.cmd("ctx")),
-                                       style="yellow")
-                    else:
-                        self.cfg["context_budget_chars"] = novo
-                        for dono in (self.agent, self.llm):
-                            if (getattr(dono, "cfg", None) is not None
-                                    and dono.cfg is not self.cfg):
-                                dono.cfg["context_budget_chars"] = novo
-                        save_config(self.cfg)
-                        self.sink.line(t("cmd.ctx.set", n=novo), style="cyan")
-                self.print_ctx()
-            elif what == "teto":
-                # Quantos passos o TEO pode dar antes de chamar a pessoa para continuar.
-                # Sem argumento mostra o valor; 0 = sem limite.
-                if not rest:
-                    self.sink.line(
-                        t("cmd.teto.show",
-                          teto=int(self.cfg.get("max_tool_rounds_teto", 120)),
-                          cmd=i18n.cmd("teto")), style="cyan")
-                else:
-                    novo_t = parse_teto(rest)
-                    if novo_t is None:
-                        self.sink.line(t("cmd.teto.bad", cmd=i18n.cmd("teto")),
-                                       style="yellow")
-                    else:
-                        etapa = max(1, int(self.cfg.get("max_tool_rounds", 20)))
-                        if novo_t and novo_t < etapa:
-                            # Teto abaixo da etapa nao valeria na pratica: a etapa desce
-                            # junto (a pessoa nao precisa saber que existem duas contas).
-                            etapa = novo_t
-                        self.cfg["max_tool_rounds"] = etapa
-                        self.cfg["max_tool_rounds_teto"] = novo_t
-                        for dono in (self.agent, self.llm):
-                            dono_cfg = getattr(dono, "cfg", None)
-                            if dono_cfg is not None and dono_cfg is not self.cfg:
-                                dono_cfg["max_tool_rounds"] = etapa
-                                dono_cfg["max_tool_rounds_teto"] = novo_t
-                        save_config(self.cfg)
-                        if novo_t == 0:
-                            self.sink.line(t("cmd.teto.no_wall"), style="cyan")
-                        else:
-                            self.sink.line(t("cmd.teto.set", teto=novo_t),
-                                           style="cyan")
-            elif what == "temperature":
-                # O quanto o modelo pode variar (0 = sempre igual; padrao 0.3).
-                # Sem argumento mostra o valor; "padrao" desfaz sem lembrar o numero.
-                if not rest:
-                    self.sink.line(
-                        t("cmd.temperature.show",
-                          temp=float(self.cfg.get("temperature", DEFAULT_TEMPERATURE)),
-                          cmd=i18n.cmd("temperature")), style="cyan")
-                else:
-                    nova_temp = parse_temperatura(rest)
-                    if nova_temp is None:
-                        self.sink.line(t("cmd.temperature.bad",
-                                         cmd=i18n.cmd("temperature")), style="yellow")
-                    else:
-                        self.cfg["temperature"] = nova_temp
-                        save_config(self.cfg)
-                        dono_cfg = getattr(self.llm, "cfg", None)
-                        if isinstance(dono_cfg, dict):
-                            dono_cfg["temperature"] = nova_temp
-                        self.sink.line(t("cmd.temperature.set", temp=nova_temp),
-                                       style="cyan")
-            elif what == "lang":
-                if rest:
-                    codigo = i18n.lang_from_answer(rest)
-                    if codigo is None:
-                        self.sink.line(t("lang.bad"))
-                    else:
-                        self._set_lang(codigo)
-                else:
-                    opcoes = i18n.lang_options()
-                    escolha = self.sink.ask_choice(
-                        t("lang.title"),
-                        t("lang.ask", first=opcoes[0]),
-                        opcoes,
-                    )
-                    if escolha in opcoes:
-                        self._set_lang(i18n.LANGS[opcoes.index(escolha)])
-            elif what == "voice":
-                # Acessibilidade: le a resposta em voz alta com a voz do SISTEMA.
-                # Sem argumento, cada /voz inverte o estado (mais facil de lembrar).
-                alvo_v = rest.lower()
-                if alvo_v in ("liga", "ligar", "on", "enable", "activar", "activa",
-                              "encender", "sim", "yes", "si"):
-                    novo_v = True
-                elif alvo_v in ("desliga", "desligar", "off", "parar", "disable",
-                                "desactivar", "desactiva", "apagar", "nao", "no"):
-                    novo_v = False
-                elif not rest:
-                    novo_v = not bool(self.cfg.get("voz", False))
-                else:
-                    self.sink.line(t("cmd.voz.bad", cmd=i18n.cmd("voice")),
-                                   style="yellow")
-                    return "continue"
-                if novo_v and not voz.disponivel():
-                    # Nao ha como falar nesta maquina: avisa e NAO liga. Ligar sem voz
-                    # deixaria a barra dizendo "voz ligada" com a tela muda.
-                    self.cfg["voz"] = False
-                    save_config(self.cfg)
-                    self.sink.line(t("cmd.voz.no_backend"), style="yellow")
-                    return "continue"
-                self.cfg["voz"] = novo_v
-                save_config(self.cfg)
-                if not novo_v:
-                    voz.parar()
-                    self.sink.line(t("cmd.voz.off"), style="cyan")
-                else:
-                    self.sink.line(t("cmd.voz.on", voz=voz.nome_do_backend(),
-                                     cmd=i18n.cmd("voice")), style="cyan")
-                    voz.falar(t("cmd.voz.hello"))
-            elif what == "notify":
-                # Acessibilidade: som + notificacao do sistema quando o TEO para e
-                # espera a pessoa (licenca) ou termina um turno demorado. Sem
-                # argumento, cada /aviso inverte o estado (igual ao /voz).
-                alvo_n = rest.lower()
-                if alvo_n in ("liga", "ligar", "on", "enable", "activar", "activa",
-                              "encender", "sim", "yes", "si"):
-                    novo_n = True
-                elif alvo_n in ("desliga", "desligar", "off", "parar", "disable",
-                                "desactivar", "desactiva", "apagar", "nao", "no"):
-                    novo_n = False
-                elif not rest:
-                    novo_n = not bool(self.cfg.get("notify", True))
-                else:
-                    self.sink.line(t("cmd.aviso.bad", cmd=i18n.cmd("notify")),
-                                   style="yellow")
-                    return "continue"
-                self.cfg["notify"] = novo_n
-                save_config(self.cfg)
-                self.sink.line(t("cmd.aviso.on" if novo_n else "cmd.aviso.off"),
-                               style="cyan")
-            elif what == "check":
-                # Conferidor de formato (item 8): sem argumento, cada /conferir inverte
-                # (mesma logica de /voz e /aviso - quem usa TEO digita pouco).
-                alvo_c = rest.lower()
-                if alvo_c in ("liga", "ligar", "on", "enable", "activar", "activa",
-                              "sim", "yes", "si"):
-                    novo_c = True
-                elif alvo_c in ("desliga", "desligar", "off", "parar", "disable",
-                                "desactivar", "desactiva", "apagar", "nao", "no"):
-                    novo_c = False
-                elif not rest:
-                    novo_c = not bool(self.cfg.get("format_checker", True))
-                else:
-                    self.sink.line(t("check.ja",
-                                     estado=t("check.desligado")), style="yellow")
-                    return "continue"
-                self.cfg["format_checker"] = novo_c
-                save_config(self.cfg)
-                self.sink.line(t("check.on" if novo_c else "check.off"), style="cyan")
-            elif what == "find":
-                self._buscar_na_conversa(rest)
-            elif what == "export":
-                self._exportar_conversa(rest)
-            elif what == "error":
-                self._mostrar_ultimo_erro()
-            elif what == "simple":
-                # Tela para crianca/idoso: sem trilha do pedido e sem nome da
-                # ferramenta. Sem argumento, cada /simples inverte (igual /voz).
-                alvo_s = rest.lower()
-                if alvo_s in ("liga", "ligar", "on", "enable", "activar", "activa",
-                              "encender", "sim", "yes", "si"):
-                    novo_s = True
-                elif alvo_s in ("desliga", "desligar", "off", "parar", "disable",
-                                "desactivar", "desactiva", "apagar", "nao", "no"):
-                    novo_s = False
-                elif not rest:
-                    novo_s = not bool(self.cfg.get("tela_simples", False))
-                else:
-                    self.sink.line(t("cmd.simples.bad", cmd=i18n.cmd("simple")),
-                                   style="yellow")
-                    return "continue"
-                self.cfg["tela_simples"] = novo_s
-                save_config(self.cfg)
-                marcar = getattr(self.sink, "aplicar_simples", None)
-                if callable(marcar):
-                    marcar(novo_s)   # a tela troca na hora, sem reiniciar
-                self.sink.line(t("cmd.simples.on" if novo_s else "cmd.simples.off"),
-                               style="cyan")
-            elif what == "reserve":
-                # Provedor de reserva: nome de um perfil salvo (config["profiles"]).
-                # Sem argumento mostra a lista e o atual; com numero/nome define;
-                # "off" desliga. A troca automatica mora no Agent (uma vez por turno).
-                from .config import list_profiles as lp
-
-                nomes_r = lp(self.cfg)
-                if not rest:
-                    if not nomes_r:
-                        self.sink.line(t("cmd.reserva.empty",
-                                         cmd_provedor=i18n.cmd("provider")),
-                                       style="yellow")
-                        return "continue"
-                    self._list_profiles()
-                    atuais = [n for n in (self.cfg.get("fallback_profiles") or [])
-                              if n in nomes_r]
-                    estado_r = ", ".join(atuais) if atuais else t("onoff.off")
-                    self.sink.line(t("cmd.reserva.show", atual=estado_r,
-                                     cmd=i18n.cmd("reserve")), style="cyan")
-                elif rest.lower() in ("off", "desliga", "desligar", "nao", "no",
-                                      "none", "apagar"):
-                    self.cfg["fallback_profiles"] = []
-                    save_config(self.cfg)
-                    self.sink.line(t("cmd.reserva.off"), style="cyan")
-                else:
-                    alvo_r = rest
-                    if rest.isdigit() and 1 <= int(rest) <= len(nomes_r):
-                        alvo_r = nomes_r[int(rest) - 1]
-                    if alvo_r not in nomes_r:
-                        self.sink.line(t("cmd.reserva.bad", cmd=i18n.cmd("reserve")),
-                                       style="yellow")
-                        return "continue"
-                    self.cfg["fallback_profiles"] = [alvo_r]
-                    save_config(self.cfg)
-                    self.sink.line(t("cmd.reserva.set", perfil=alvo_r), style="cyan")
-            elif what == "handoff":
-                self._passar_adiante(rest)
-            elif what == "clean":
-                # Rascunhos do TEO: scripts do run_python, textos da voz, temporarios
-                # dos comandos. Nada de conversa/memoria/skills mora aqui.
-                # `/limpar 5GB` NAO apaga: muda a partir de que tamanho a abertura
-                # avisa (o mesmo aviso do tamanho cheio). Sao dois usos distintos de
-                # proposito - apagar continua sendo o comando sozinho.
-                alvo_gb = limpeza.gb_de_texto(rest) if rest else None
-                if alvo_gb is not None:
-                    self.cfg["scratch_aviso_gb"] = alvo_gb
-                    save_config(self.cfg)
-                    self.sink.line(t("cmd.clean.set", gb=limpeza.gb_legivel(alvo_gb),
-                                     cmd=i18n.cmd("clean")), style="cyan")
-                    quantos, tamanho = limpeza.varrer()
-                    if quantos and tamanho >= int(alvo_gb * limpeza.GB):
-                        # Ja passou do numero novo: mostra agora, sem esperar a proxima
-                        # abertura (a pessoa acabou de pedir esse tamanho).
-                        self.sink.line(t("cmd.scratch.aviso",
-                                         size=limpeza.tamanho_legivel(tamanho),
-                                         gb=limpeza.gb_legivel(alvo_gb),
-                                         cmd=i18n.cmd("clean")), style="yellow")
-                    return "continue"
-                quantos, tamanho = limpeza.varrer()
-                if not quantos:
-                    self.sink.line(t("cmd.clean.empty"), style="dim")
-                    return "continue"
-                tam_txt = limpeza.tamanho_legivel(tamanho)
-                apagar = str(rest).strip().lower() in ("sim", "yes", "si", "s", "sì")
-                if rest and not apagar:
-                    self.sink.line(t("cmd.clean.bad", cmd=i18n.cmd("clean")),
-                                   style="yellow")
-                    return "continue"
-                if not apagar:
-                    if hasattr(self.sink, "ask_choice"):
-                        escolha = self.sink.ask_choice(
-                            t("cmd.clean.title"),
-                            t("cmd.clean.ask", n=quantos, size=tam_txt),
-                            [t("cmd.clean.yes"), t("cmd.clean.no")],
-                        )
-                        apagar = escolha == t("cmd.clean.yes")
-                    else:
-                        # Sem menu: nunca apagar sozinho. Ensina o jeito certo.
-                        self.sink.line(t("cmd.clean.ask", n=quantos, size=tam_txt))
-                        self.sink.line(t("cmd.clean.confirm_hint",
-                                         cmd=i18n.cmd("clean")), style="dim")
-                        return "continue"
-                if not apagar:
-                    self.sink.line(t("cmd.clean.cancel"), style="dim")
-                    return "continue"
-                apagados, liberado = limpeza.limpar()
-                self.sink.line(t("cmd.clean.ok", n=apagados,
-                                 size=limpeza.tamanho_legivel(liberado),
-                                 nota=t("cmd.clean.nota")), style="cyan")
-            elif what == "background":
-                alvo_f = tela.nome_do_texto(rest) if rest else None
-                if rest and not alvo_f:
-                    self.sink.line(t("cmd.fundo.bad", cmd=i18n.cmd("background")),
-                                   style="yellow")
-                    return "continue"
-                if not rest:
-                    opcoes_f = [t("cor." + nome) for nome in tela.NOMES]
-                    if hasattr(self.sink, "ask_choice"):
-                        escolha_f = self.sink.ask_choice(
-                            t("cmd.fundo.title"),
-                            t("cmd.fundo.ask", first=opcoes_f[0]), opcoes_f)
-                        if escolha_f in opcoes_f:
-                            alvo_f = tela.NOMES[opcoes_f.index(escolha_f)]
-                    if not alvo_f:
-                        # Sem menu: mostra o atual e as opcoes numa linha so.
-                        self.sink.line(t("cmd.fundo.list",
-                                         atual=t("cor." + tela.cor(self.cfg)),
-                                         cores=", ".join(t("cor." + n) for n in tela.NOMES),
-                                         cmd=i18n.cmd("background")))
-                        return "continue"
-                if not alvo_f:
-                    return "continue"
-                self.cfg["cor_fundo"] = alvo_f
-                save_config(self.cfg)
-                aplicar = getattr(self.sink, "aplicar_tema", None)
-                if aplicar:
-                    aplicar()          # pinta a tela AGORA, sem precisar reabrir
-                if alvo_f == "padrao":
-                    self.sink.line(t("cmd.fundo.off"), style="cyan")
-                else:
-                    self.sink.line(t("cmd.fundo.now", cor=t("cor." + alvo_f),
-                                     cmd=i18n.cmd("background")), style="cyan")
-            elif what == "font":
-                novo_n = tela.nivel_do_texto(rest) if rest else None
-                if rest and novo_n is None:
-                    self.sink.line(t("cmd.fonte.bad", cmd=i18n.cmd("font")),
-                                   style="yellow")
-                    return "continue"
-                if not rest:
-                    opcoes_n = [t("fonte." + tela.NIVEIS[n]) for n in sorted(tela.NIVEIS)]
-                    if hasattr(self.sink, "ask_choice"):
-                        escolha_n = self.sink.ask_choice(
-                            t("cmd.fonte.title"),
-                            t("cmd.fonte.ask", first=opcoes_n[0]), opcoes_n)
-                        if escolha_n in opcoes_n:
-                            novo_n = sorted(tela.NIVEIS)[opcoes_n.index(escolha_n)]
-                    if novo_n is None:
-                        self.sink.line(t("cmd.fonte.list",
-                                         atual=t("fonte." + tela.NIVEIS[tela.nivel(self.cfg)]),
-                                         niveis=", ".join(
-                                             f"{n} {t('fonte.' + tela.NIVEIS[n])}"
-                                             for n in sorted(tela.NIVEIS)),
-                                         cmd=i18n.cmd("font")))
-                        return "continue"
-                if novo_n is None:
-                    return "continue"
-                self.cfg["fonte"] = novo_n
-                save_config(self.cfg)
-                nome_n = t("fonte." + tela.NIVEIS[novo_n])
-                if os.name == "nt":
-                    # Windows: a altura da letra muda de verdade, na hora.
-                    if tela.fonte_windows(novo_n):
-                        self.sink.line(t("cmd.fonte.now_win", nivel=nome_n), style="cyan")
-                    else:
-                        self.sink.line(t("cmd.fonte.teclas",
-                                         teclas=tela.teclas_do_terminal("")), style="yellow")
-                elif tela.reabrir(novo_n):
-                    # Linux/macOS: janela nova do terminal com zoom; esta fecha em seguida.
-                    self.sink.line(t("cmd.fonte.now_linux", nivel=nome_n), style="cyan")
-                    return "exit"
-                else:
-                    self.sink.line(t("cmd.fonte.teclas",
-                                     teclas=tela.teclas_do_terminal(tela.terminal_atual())),
-                                   style="yellow")
-            elif what == "dictate":
-                return self.ditar(forcar_baixar=str(rest).strip().lower()
-                                  in ("baixar", "download", "bajar"))
-            elif what == "about":
-                # Quem fez, por que o nome e os agradecimentos (bloco fechado,
-                # como a ajuda: abre e fecha com a regua '=').
-                from . import __version__
-
-                self.sink.border()
-                self.sink.line(t("cmd.sobre.title"), style="an")
-                self.sink.line("")
-                self.sink.line(t("cmd.sobre.texto"))
-                self.sink.line(t("cmd.sobre.agradece"))
-                self.sink.line("")
-                self.sink.line(t("cmd.sobre.rodape", version=__version__,
-                                 repo="github.com/cvillada/br_gateway_harness"),
-                               style="dim")
-                self.sink.border()
-            elif what == "setup":
-                return self._run_setup_wizard()
-            elif what == "doctor":
-                from .cli import doctor_report
-
-                doctor_report(lambda texto: self.sink.line(str(texto)))
-            elif what == "update":
-                from . import __version__
-                from .updater import (apply_update, fetch_latest, garantir_dependencias,
-                                      python_bin, update_needed)
-
-                info, err_upd = fetch_latest()
-                if info is None or err_upd:
-                    self.sink.line(t("cmd.update.check_fail", err=err_upd),
-                                   style="yellow")
-                    return "continue"
-                if not update_needed(__version__, info["version"]):
-                    # Mesma versao: avisa que esta atualizado e pronto, sem oferecer instalacao.
-                    self.sink.line(t("cmd.update.uptodate", version=info["version"]),
-                                   style="cyan")
-                    return "continue"
-                if not python_bin():
-                    # Aberto pelo icone/arquivo executavel: nao ha pip por dentro para atualizar.
-                    self.sink.line(t("cmd.update.no_pip", version=info["version"]),
-                                   style="yellow")
-                    return "continue"
-                escolha = None
-                if hasattr(self.sink, "ask_choice"):
-                    escolha = self.sink.ask_choice(
-                        t("cmd.update.title"),
-                        t("cmd.update.ask", new=info["version"], cur=__version__),
-                        [t("cmd.update.yes"), t("cmd.update.no")],
-                    )
-                if escolha != t("cmd.update.yes"):
-                    self.sink.line(t("cmd.update.cancelled"), style="dim")
-                    return "continue"
-                self.sink.line(t("cmd.update.downloading", version=info["version"]),
-                               style="cyan")
-                ok_upd, msg_upd = apply_update(info["wheel_url"])
-                if ok_upd:
-                    self.sink.line(t("cmd.update.done", version=info["version"],
-                                     exit=i18n.cmd("exit")), style="cyan")
-                    # O wheel vai com --no-deps: sem esta passada, uma dependencia
-                    # NOVA (ex.: vosk do ditado) nunca chegaria a quem atualiza.
-                    ok_dep, msg_dep = garantir_dependencias()
-                    if ok_dep:
-                        self.sink.line(t("upd.deps_ok"), style="dim")
-                    else:
-                        self.sink.line(t("upd.deps_fail", erro=msg_dep), style="yellow")
-                else:
-                    self.sink.line(t("cmd.update.failed", err=msg_upd), style="red")
-                    self.sink.line(t("cmd.update.fallback"), style="yellow")
+            # Cada grupo de comandos mora no seu metodo (Fatia 2 do item 3):
+            # o submit() so roteia; e o MESMO codigo de antes, movido.
+            # O metodo devolve 'exit' quando manda sair; qualquer outro valor
+            # (ou None) significa "continuar" - igual ao elif antigo.
+            for _grupo in ("conversa", "memoria_e_arquivos", "ajustes", "manutencao"):
+                if what in _GRUPOS64[_grupo]:
+                    if getattr(self, f"_cmd_{_grupo}")(what, rest) == "exit":
+                        return "exit"
+                    break
             else:
                 self.sink.line(t("cmd.unknown", help=i18n.cmd("help")))
+            # Comando da barra NAO cai no turno do modelo: devolve aqui, igual
+            # ao 'return "continue"' que fechava o if "/" antes da Fatia 2.
             return "continue"
 
         # Caminho de imagem escrito na propria mensagem: manda a FOTO para o modelo

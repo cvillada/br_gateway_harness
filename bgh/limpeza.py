@@ -13,6 +13,7 @@ Regras de seguranca:
 
 import os
 import re
+import shutil
 from pathlib import Path
 
 from .config import SCRATCH_DIR
@@ -30,6 +31,55 @@ def _dentro(caminho: Path, raiz: Path) -> bool:
         return True
     except (ValueError, OSError):
         return False
+
+
+# Podagem automatica do sub-tmp (TMPDIR dos comandos/testes): quando passa de
+# 300 MB, apaga as pastas mais antigas ate' sobrar menos de 150 MB. Sem isso a
+# pasta crescia para sempre (676 MB de restos de teste na maquina do Nei em 08/12).
+SUB_TMP_LIMITE_BYTES = 300 * 1024 ** 2
+SUB_TMP_ALVO_BYTES = 150 * 1024 ** 2
+
+
+def podar_sub_tmp(limite: int = SUB_TMP_LIMITE_BYTES,
+                  alvo: int = SUB_TMP_ALVO_BYTES) -> int:
+    """Apaga as pastas mais ANTIGAS de scratch/tmp quando o conjunto passa do limite.
+
+    Devolve quantas pastas apagou. So mexe dentro de scratch/tmp; o que esta em
+    uso (arquivo ocupado) e pulado, nunca vira erro na cara do usuario.
+    """
+    raiz = SCRATCH_DIR / "tmp"
+    if not raiz.is_dir():
+        return 0
+    entradas = []
+    try:
+        for filho in raiz.iterdir():
+            entradas.append((filho.stat().st_mtime, filho))
+    except OSError:
+        return 0
+    total = 0
+    for _mtime, filho in entradas:
+        try:
+            total += sum(q.stat().st_size for q in filho.rglob("*")) \
+                + filho.stat().st_size
+        except OSError:
+            continue
+    if total <= limite:
+        return 0
+    apagadas = 0
+    for _mtime, filho in sorted(entradas):          # mais antigas primeiro
+        if total <= alvo:
+            break
+        try:
+            peso = sum(q.stat().st_size for q in filho.rglob("*"))
+            if filho.is_dir():
+                shutil.rmtree(filho)
+            else:
+                filho.unlink()
+            total -= peso
+            apagadas += 1
+        except OSError:
+            continue                                  # em uso: pula e segue
+    return apagadas
 
 
 def varrer(pasta: Path | None = None) -> tuple[int, int]:

@@ -3209,6 +3209,23 @@ APP = {
     "app.help.sair": ("botao no topo: encerra o TEO (a conversa fica guardada)",
                       "top button: closes TEO (the conversation is saved)",
                       "boton arriba: cierra el TEO (la conversacion queda guardada)"),
+    # comandos do terminal que faltavam na lista da webapp (Fatia 1 do item 3)
+    "app.cmd.ajuda": ("/ajuda", "/help", "/ayuda"),
+    "app.help.ajuda": ("mostra a lista de comandos e teclas",
+                       "shows the list of commands and keys",
+                       "muestra la lista de comandos y teclas"),
+    "app.cmd.abrir": ("/abrir <numero>", "/open <number>", "/abrir <numero>"),
+    "app.help.abrir": ("volta numa conversa guardada (o numero sai do /sessoes)",
+                       "goes back to a saved conversation (number comes from /sessions)",
+                       "vuelve a una conversacion guardada (el numero sale de /sesiones)"),
+    "app.cmd.mem": ("/mem <texto>", "/mem <text>", "/mem <texto>"),
+    "app.help.mem": ("grava um fato ou preferencia sua na memoria permanente",
+                     "saves a fact or preference of yours in permanent memory",
+                     "guarda un hecho o preferencia tuya en la memoria permanente"),
+    "app.cmd.erro": ("/erro", "/error", "/error"),
+    "app.help.erro": ("mostra o ultimo erro tecnico, pronto para copiar",
+                      "shows the last technical error, ready to copy",
+                      "muestra el ultimo error tecnico, listo para copiar"),
     "app.fechar_menu": ("fechar", "close", "cerrar"),
     "app.sair_ok": ("Fechar o TEO? A conversa fica guardada: quando voce abrir de "
                     "novo, ele continua do mesmo ponto.",
@@ -3309,6 +3326,19 @@ for _bloco in (COMMON, HELP_HEADERS, CHAT, AGENT, GATE, TUI, PALCO, LLM, SETUP, 
                UPDATER, FILES, MEMORY, APP, CHECK):
     TEXTS.update(_bloco)
 
+
+
+# Lista dos itens da ajuda do navegador: UMA fonte, lida pelo app_servidor e
+# conferida pelos testes. Antes morava solta no app_servidor; agora fica aqui,
+# ao lado dos proprios textos ("app.cmd.<chave>" / "app.help.<chave>").
+APP_ITENS = (("sec", "dia"),
+    ("item", "ajuda"),("item", "escrever"),("item", "anexar"),("item", "parar"),("item", "novo"),("item", "sessoes"),
+    ("item", "abrir"),
+    ("item", "mem"),("item", "buscar"),("item", "exportar"),("sec", "ajustes"),("item", "modelo"),("item", "provedor"),("item", "reserva"),("item", "handoff"),("item", "configurar"),("item", "lingua"),("item", "fundo"),("item", "ctx"),("item", "teto"),("item", "temperatura"),("item", "pensamento"),("sec", "quando"),
+    ("item", "erro"),("item", "skills"),("item", "zoom"),("item", "site"),("item", "doctor"),("item", "atualizar"),("item", "limpar"),("item", "sobre"),("sec", "tela"),("item", "terminal"),("item", "sair"),("sec", "terminal"),("item", "so_terminal"))
+
+# Alias historico: codigo antigo importava HELP_APP do app_servidor; continua valendo.
+HELP_APP = APP_ITENS
 
 def help_table() -> list[tuple[str, list[tuple[str, str]]]]:
     """Ajuda pronta para desenhar: [(cabecalho, [(comando, explicacao), ...]), ...]."""

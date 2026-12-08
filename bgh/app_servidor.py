@@ -165,45 +165,10 @@ CHAVES_APP = (
 )
 
 
-# Ajuda da tela do navegador: so o que existe AQUI, em secoes curtas. O manual
-# do terminal fala de teclas (Ctrl+J, Alt+Enter, "voce>") que no navegador nao
-# existem; o /ajuda do modo terminal continua mostrando o manual completo.
-HELP_APP = (
-    ("sec", "dia"),
-    ("item", "escrever"),
-    ("item", "anexar"),
-    ("item", "parar"),
-    ("item", "novo"),
-    ("item", "sessoes"),
-    ("item", "buscar"),
-    ("item", "exportar"),
-    ("sec", "ajustes"),
-    ("item", "modelo"),
-    ("item", "provedor"),
-    ("item", "reserva"),
-    ("item", "handoff"),
-    ("item", "configurar"),
-    ("item", "lingua"),
-    ("item", "fundo"),
-    ("item", "ctx"),
-    ("item", "teto"),
-    ("item", "temperatura"),
-    ("item", "pensamento"),
-    ("sec", "quando"),
-    ("item", "skills"),
-    ("item", "zoom"),
-    ("item", "site"),
-    ("item", "doctor"),
-    ("item", "atualizar"),
-    ("item", "limpar"),
-    ("item", "sobre"),
-    ("sec", "tela"),
-    ("item", "terminal"),
-    ("item", "sair"),
-    ("sec", "terminal"),
-    ("item", "so_terminal"),
-)
-
+# A lista dos itens da ajuda mora em bgh/i18n.py (APP_ITENS), ao lado dos
+# proprios textos - um lugar so para os comandos das tres telas.
+from . import i18n as _i18n_app
+HELP_APP = _i18n_app.APP_ITENS
 
 def ajuda_do_app() -> list[list[str]]:
     """Linhas [coluna 1, coluna 2] ja no idioma da tela.

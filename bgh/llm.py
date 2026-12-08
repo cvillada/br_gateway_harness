@@ -15,7 +15,7 @@ import requests
 from openai import APIConnectionError, APIStatusError, APITimeoutError, OpenAI
 
 from bgh import i18n
-from bgh.config import load_config
+from bgh.config import DEFAULT_TEMPERATURE, load_config, temperatura_valida
 from bgh.i18n import t
 
 # Niveis de pensamento que a interface oferece.
@@ -376,7 +376,8 @@ class LLM:
         kwargs = {
             "model": model or self.cfg["model"],
             "messages": messages,
-            "temperature": float(self.cfg.get("temperature", 0.3)),
+            "temperature": self.cfg.get("temperature") if temperatura_valida(self.cfg.get("temperature"))
+            else DEFAULT_TEMPERATURE,
             "max_tokens": int(self.cfg.get("max_tokens", 2048)),
         }
         if tools:
@@ -508,7 +509,8 @@ class LLM:
         kwargs = {
             "model": self.cfg["model"],
             "messages": messages,
-            "temperature": float(self.cfg.get("temperature", 0.3)),
+            "temperature": self.cfg.get("temperature") if temperatura_valida(self.cfg.get("temperature"))
+            else DEFAULT_TEMPERATURE,
             "max_tokens": int(self.cfg.get("max_tokens", 2048)),
             "stream": True,
             # Contador de tokens no fim do stream (o palco mostra por etapa).

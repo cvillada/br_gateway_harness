@@ -5372,7 +5372,7 @@ ok("/zoom com valor fora da lista avisa e nao grava",
    and _c340.cfg.get("zoom_web") == 75)
 
 _linhas340.clear()
-from bgh.config import load_config as _carregar340
+from bgh.config import add_input_history, load_config as _carregar340
 
 _c_novo340 = ChatCore(_carregar340(), RecSink(), llm=_OkLLM26())
 _c_novo340.sink.line = lambda texto, style=None: _linhas340.append(str(texto))
@@ -6609,6 +6609,44 @@ _core_env63.submit("oi")
 ok("a resposta enviada ao servidor usa a temperatura escolhida",
    _capturado63 and _capturado63[-1]["temperature"] == 0.7)
 
+# v0.2.64: quem digitar NaN/texto direto no config.json nao pode mandar isso pro
+# servidor - o envio cai no default de fabrica.
+from bgh.config import DEFAULT_TEMPERATURE as _def_temp64, temperatura_valida as _temp_ok64
+
+# A trava mora no proprio LLM (nao no fake), entao o teste confere o corpo que o
+# LLM REAL monta - a rede nunca e tocada (o post falso para antes de sair).
+from bgh.llm import LLM as _LLMreal64
+
+
+def _corpo_enviado64(temp):
+    """Monta o corpo do pedido com a temperatura dada e devolve o que sairia."""
+    l = _LLMreal64({"base_url": "http://localhost:9/v1", "api_key": "none",
+                    "model": "fake", "temperature": temp})
+    capturado = {}
+
+    def _falso_post(kwargs):
+        capturado.update(kwargs)
+        raise RuntimeError("parada antes da rede")  # nunca chega ao servidor
+
+    l._create_stream = _falso_post
+    try:
+        l.chat_stream([{"role": "user", "content": "oi"}])
+    except Exception:
+        pass  # qualquer erro posterior nao importa; o corpo ja foi capturado
+    return capturado.get("temperature")
+
+
+ok("temperatura NaN no config vai pro servidor como o padrao de fabrica",
+   _corpo_enviado64(float("nan")) == _def_temp64)
+ok("temperatura texto no config cai no padrao sem mandar lixo ao servidor",
+   _corpo_enviado64("abc") == _def_temp64)
+ok("temperatura boa passa intacta (0.7 continua 0.7)",
+   _corpo_enviado64(0.7) == 0.7)
+ok("temperatura_valida aceita 0 e 2, recusa NaN e texto",
+   _temp_ok64(0) and _temp_ok64(2) and _temp_ok64("0.7")
+   and not _temp_ok64(float("nan")) and not _temp_ok64("x")
+   and not _temp_ok64(None))
+
 _comandos63 = [seg[0][0].strip() for seg in _help_lines26()
                if seg and seg[0][0].strip().startswith("/")]
 ok("ajuda ensina o /temperatura",
@@ -6619,6 +6657,104 @@ ok("menu da webapp lista a temperatura", "temperatura" in _itens_app63)
 ok("nome do comando existe nos tres idiomas",
    len({_i18n316.canon(n) for n in ("temperatura", "temperature", "temperatura")}) == 1
    and _i18n316.cmd("temperature") == "/temperatura")
+
+# ---------- v0.2.64: poda dos backups antigos do config.json ------------------
+from bgh.config import save_config as _save_cfg64
+
+_poda64 = Path(os.environ["BGH_HOME"]) / "config.json"
+# 4 gravacoes em sequencia no MESMO segundo: a poda nao pode depender so do mtime
+# (desempata pelo nome). Cada save_config faz a propria copia .bak antes de escrever.
+# O .bak imediato (valor anterior) entra na contagem de 3 e NUNCA sai: as 2 vagas
+# das copias datadas sao preenchidas pelas mais novas.
+_para_apagar64 = []
+for _n64 in range(5):
+    _f64 = _poda64.parent / f"config.json.bak-teste{_n64}"
+    _f64.write_text("{}", encoding="utf-8")
+    _para_apagar64.append(_f64)
+    _save_cfg64({"marcacao": _n64})   # grava de verdade; a poda roda dentro
+_restantes64 = sorted(q.name for q in _poda64.parent.glob("config.json.bak*"))
+_sobreviventes64 = [q for q in _restantes64 if "teste" in q]
+ok("salvar o config poda os .bak velhos e guarda no maximo 3",
+   len(_restantes64) <= 3)
+ok("so as copias datadas mais novas sobrevivem (o .bak fica protegido)",
+   _sobreviventes64 == ["config.json.bak-teste3", "config.json.bak-teste4"])
+_bkp_ativo64 = _poda64.with_name(_poda64.name + ".bak")
+ok("a copia .bak do valor ANTERIOR fica protegida da poda",
+   _bkp_ativo64.exists())
+_save_cfg64(dict(core_cfg))   # restaurar para os blocos seguintes
+del _para_apagar64
+
+# ---------- v0.2.64: podas automaticas (scratch/tmp, erro.log, historico) -------
+from bgh import limpeza as _limpeza65
+from bgh.config import (_poda_arquivo as _poda65b, ERRO_LOG_MAX_BYTES as _EL65,
+                        HISTORICO_MAX_BYTES as _HL65)
+
+_tmp65 = Path(os.environ["BGH_HOME"]) / "scratch" / "tmp"
+_tmp65.mkdir(parents=True, exist_ok=True)
+_entradas65 = []
+for _i65 in range(3):   # 3 pastas velhas + a atual (recem-criada, menor idade)
+    _d65 = _tmp65 / f"velha{_i65}"
+    _d65.mkdir(exist_ok=True)
+    (_d65 / "lixo.bin").write_bytes(b"x" * 1024)
+    os.utime(_d65, times=(1_600_000_000 + _i65, 1_600_000_000 + _i65))  # antigas
+    _entradas65.append(_d65)
+_poda65c = getattr(_limpeza65, "podar_sub_tmp", None)
+ok("existe podagem automatica das pastas velhas do scratch/tmp", callable(_poda65c))
+_apag65 = _poda65c(limite=100, alvo=0) if callable(_poda65c) else -1
+_restantes65 = [q.name for q in sorted(_tmp65.iterdir())]
+ok("passando do limite, a poda apaga as pastas mais antigas primeiro",
+   _apag65 >= 1 and not any(q.startswith("velha") for q in _restantes65[:1])
+   or _apag65 == len(_entradas65))
+for _d65 in _entradas65:
+    import shutil as _sh65
+    _sh65.rmtree(_d65, ignore_errors=True)
+
+_log65 = Path(os.environ["BGH_HOME"]) / "erro.log"
+_log65.write_bytes((b"L\n" * 300_000))   # ~900 KB, bem acima do teto
+_poda65b(_log65, 4096)
+_txt65 = _log65.read_bytes()
+ok("erro.log gigante e' cortado pelo começo e nunca comeca no meio da linha",
+   len(_txt65) <= 4200 and _txt65.endswith(b"L\n"))
+_log65.write_text("", encoding="utf-8")   # nao poluir o proximo bloco que le o log
+
+_hist65 = Path(os.environ["BGH_HOME"]) / "input_history.txt"
+_hist65.write_bytes((b"+linha de teste\n" * 40_000))   # ~640 KB
+add_input_history("mensagem depois da poda")
+_tam65 = _hist65.stat().st_size
+_linhas65 = _hist65.read_text(encoding="utf-8").splitlines()
+ok("historico da seta-para-cima e' podado ao gravar (guarda só o fim)",
+   _tam65 <= _HL65 + 64 and _linhas65[0].startswith("+"))
+_hist65.unlink(missing_ok=True)
+
+# ---------- v0.2.64 Fatia 1: a lista de comandos tem fonte unica ----------------
+from bgh import i18n as _i18n70
+
+_itens_web70 = {chave for tipo, chave in _i18n70.APP_ITENS if tipo == "item"}
+_app70 = (_RAIZ316 / "bgh" / "app_servidor.py").read_text(encoding="utf-8")
+ok("a ajuda da webapp le a lista do i18n (nao mantem copia propria)",
+   "_i18n_app.APP_ITENS" in _app70 and "HELP_APP = (" not in _app70.replace(
+       "HELP_APP = _i18n_app", ""))
+ok("todo item da lista tem os dois textos nos tres idiomas",
+   all(f"app.cmd.{c}" in _i18n70.TEXTS and f"app.help.{c}" in _i18n70.TEXTS
+       and len(_i18n70.TEXTS[f"app.cmd.{c}"]) == 3
+       and len(_i18n70.TEXTS[f"app.help.{c}"]) == 3 for c in _itens_web70))
+# Comandos que o navegador nao tem de proposito (teclas/ferramentas so da tela
+# fixa ou acoes internas): a lista fica explicita para um comando NOVO ser cobrado.
+_SO_TERMINAL70 = {"/", "/ <pasta> ou /ls <pasta>", "/aviso", "/conferir", "/ditar",
+                  "/fonte", "/palco", "/sair", "/simples", "/tela", "/voz"}
+_comandos_term70 = {seg[0][0].strip() for seg in _help_lines26()
+                    if seg and seg[0][0].strip().startswith("/")
+                    and seg[0][0].strip() not in _SO_TERMINAL70}
+_nomes_web70 = set()
+for c in _itens_web70:
+    _nomes_web70.update(n.strip() for n in _i18n70.TEXTS[f"app.cmd.{c}"])
+    _nomes_web70.update(n.strip().split(" ")[0] for n in _i18n70.TEXTS[f"app.cmd.{c}"])
+_faltando70 = [c for c in sorted(_comandos_term70)
+               if c.split(" ")[0].rstrip("[]0123456789") not in _nomes_web70
+               and c not in _nomes_web70]
+ok("comandos da ajuda do terminal aparecem na lista da webapp"
+   + ("" if not _faltando70 else f" (faltando: {_faltando70})"),
+   not _faltando70)
 
 # ---------- versao e changelog andam juntos (evita bump sem nota) -----------
 from bgh import __version__ as _ver316e

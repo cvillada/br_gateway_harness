@@ -1,5 +1,65 @@
 # Changelog
 
+## 0.2.64
+
+Revisao interna pedida pelo Nei depois do lancamento do /temperatura: o numero da
+fabrica mora num lugar so, temperatura invalida nao viaja para o servidor e os
+backups antigos do config.json se podam sozinhos.
+
+- DEFAULT_TEMPERATURE agora vive em bgh/config.py ao lado dos DEFAULTS; chat_core
+  parou de manter a propria copia (o llm.py tambem nao digita mais o 0.3 na mao -
+  eram dois lugares com o mesmo numero).
+- Trava anti-NaN/inf/texto no envio: quem editar o config.json na mao e gravar um
+  valor que nao e numero real de 0 a 2 recebe o padrao de fabrica na requisicao,
+  em vez de mandar NaN ao servidor. A trava e `temperatura_valida()` em
+  bgh/config.py, usada nos dois caminhos (chat e chat_stream). O valor no arquivo
+  NAO e reescrito: o comando continua mostrando o que esta la.
+- save_config agora faz ele mesmo a copia .bak do valor ANTERIOR antes de gravar
+  (antes quem copiava era mao, por isso existiam .bak velhos sem dono) e poda os
+  config.json.bak*: guarda no maximo CONFIG_BAK_MAX (3), contando o .bak imediato -
+  que fica sempre protegido - e as copias datadas mais novas. Na maquina do Nei
+  (08/12) havia 5 copias antigas de novembro; a primeira gravacao ja deixa so 3.
+  Desempate por nome quando duas gravacoes caem no mesmo segundo (mtime igual).
+- Podagem automatica do scratch/tmp (item da revisao das 15h): quando o conjunto
+  passa de 300 MB, `limpeza.podar_sub_tmp()` apaga as pastas mais antigas ate'
+  sobrar menos de 150 MB; roda uma vez por sessao, no arranque do ChatCore. Na
+  maquina do Nei (08/12) estavam acumuladas 676 MB em 414 pastas de teste.
+- Teto nos arquivos que crescem para sempre: erro.log guarda os ultimos 512 KB e
+  o historico da seta-para-cima os ultimos 256 KB (um bug em laco nao pode encher
+  o disco). A poda corta pelo começo, nunca no meio de uma linha, e falhar aqui
+  nunca derruba o turno.
+- Fatia 1 do item 3 (revisao das 15h): a lista de comandos da ajuda do navegador
+  passou a morar em bgh/i18n.py (APP_ITENS), ao lado dos proprios textos - o
+  app_servidor so' le, nao mantem mais copia. Quatro comandos que existiam no
+  terminal e faltavam na webapp entraram na lista (/ajuda, /abrir, /mem, /erro).
+  Teste novo amarra as duas pontas: todo comando da ajuda do terminal (fora os
+  que sao so da tela fixa) precisa estar na lista da webapp, com traducao nos
+  tres idiomas - comando novo esquecido para de passar batido.
+- Fatia 2 do item 3 (revisao das 15h): o submit() tinha 974 linhas com 35
+  comandos empilhados em elif; agora ele so roteia para quatro metodos por
+  assunto (_cmd_conversa, _cmd_memoria_e_arquivos, _cmd_ajustes,
+  _cmd_manutencao) e o miolo caiu para ~330 linhas. O codigo de cada comando e
+  o MESMO, movido sem mudar comportamento - a suíte inteira (905 + tela 191)
+  passou igual antes e depois. Bug achado no caminho e corrigido no mesmo
+  passo: o dispatch novo perdia o 'return continue' do fim do bloco "/" e todo
+  comando caía no turno do modelo (imprimindo contexto e resposta depois do
+  /ajuda); os testes pegaram na hora.
+- Fatia 3 do item 3: as pecas puras dos comandos (help_lines, parse_temperatura,
+  parse_teto, parse_budget, build_approval_options, parse_approval_choice)
+  mudaram para bgh/comandos_barra.py (modulo novo de 111 linhas); o chat_core
+  re-exporta os mesmos nomes, entao tui.py, cli.py, a webapp e os testes nao
+  mudaram nenhum import.
+- Fatia 4 do item 3 verificada: nao ha frase solta fora do i18n nos dois
+  arquivos - os unicos textos literais que sobraram sao tracinhos e linhas em
+  branco (estrutura da tela), que nao precisam de traducao. Nada a fazer.
+- tests/test_rapido.py novo: as verificacoes criticas (versao/changelog, podas,
+  temperatura e trava anti-NaN, piso duro dos approvals, ajuda unificada) rodam
+  em ~0.2 s para conferir cada mudanca pequena; a suite cheia (902 + tela 191)
+  continua sendo a prova final antes de commitar.
+- Testes novos no smoke: NaN cai no padrao no corpo enviado, texto no config cai no
+  padrao sem quebrar o turno, temperatura_valida recusa o que tem que recusar, e a
+  poda deixa no maximo 3 .bak preservando o backup imediato anterior.
+
 ## 0.2.63
 
 Comando novo de tela: `/temperatura`, para escolher o quanto o modelo pode variar
