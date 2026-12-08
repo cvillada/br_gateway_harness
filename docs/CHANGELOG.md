@@ -58,8 +58,13 @@ de Python pela AST e ferramenta de imagem com destino certo.
   http://127.0.0.1:8190/v1) e imagens_timeout_s (180).
 - Reabrir conversa: o ultimo pedido salvo escolhe as memorias relevantes do prompt
   de abertura (antes o prompt fixo vinha sem pedido nenhum).
-- Suite local: 879 verificacoes gerais (tests/test_smoke.py, 6558 linhas) + 191 da
-  tela (tests/test_app.py). Nada commitado ainda.
+- Teste da imagem no Windows: a checagem procurava "Documentos/imagens" dentro da
+  string do caminho, e no Windows o separador e' barra invertida - o teste passava no
+  Linux e falhava la. Agora compara as PARTES do caminho (nome da pasta e pai) e usa
+  Path.is_absolute(), validos nos tres sistemas.
+- Suite local: 879 verificacoes gerais (tests/test_smoke.py, 6561 linhas) + 191 da
+  tela (tests/test_app.py). CI verde nos tres sistemas (Linux, Windows e macOS,
+  Python 3.11 e 3.12).
 
 ## 0.2.61
 
