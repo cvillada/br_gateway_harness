@@ -1,5 +1,6 @@
 """Instalacao autonoma de bibliotecas Python: o Motor procura, pede licenca e instala."""
 
+import importlib.util
 import re
 import shutil
 import subprocess
@@ -35,6 +36,24 @@ SPEC = {
 }
 
 
+def modulo_existe(pacote: str) -> bool:
+    """A biblioteca ja esta disponivel neste Python? ('nome==1.2' vira 'nome').
+
+    Nao importa o modulo (import tem efeito colateral): procura o especificador.
+    Nome PyPI com traco vira underscore (scikit-learn -> sklearn). Quando o nome
+    do modulo e outro (casos raros, ex.: pip install image -> PIL) a checagem nao
+    acha e a instalacao segue normal - nunca deixa de instalar o que falta.
+    """
+    nome = str(pacote or "").split("==")[0].strip()
+    for candidato in (nome, nome.replace("-", "_"), nome.replace(".", "-")):
+        try:
+            if importlib.util.find_spec(candidato) is not None:
+                return True
+        except (ImportError, ValueError, ModuleNotFoundError, AttributeError):
+            continue
+    return False
+
+
 def python_bin() -> str:
     """Interpretador onde as libs vao morar (funciona tambem dentro do binario congelado)."""
     if getattr(sys, "frozen", False):  # PyInstaller: sys.executable e o proprio binario
@@ -50,6 +69,12 @@ def run(args: dict, ctx) -> str:
             "ERRO: nome de biblioteca invalido. Use o nome PyPI simples "
             "(letras, numeros, ponto, traco; opcional ==versao)."
         )
+    if modulo_existe(pacote):
+        # Regra que antes vivia so no prompt ("nunca reinstale"): aqui ela e'
+        # codigo. Antes de pedir licenca, porque perguntar ao usuario para
+        # instalar o que ele ja tem e ruido.
+        return (f"JA INSTALADO: {pacote} (nao reinstalei; pode importar direto no "
+                "run_python).")
     allowed, msg = ctx.gate.install_ok(pacote, motivo)
     if not allowed:
         return msg

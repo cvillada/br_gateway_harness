@@ -1,14 +1,17 @@
 """Registro central de ferramentas: specs no formato OpenAI + dispatch tolerante."""
 
 import copy
+import datetime
 import json
 import re
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Callable
 
+from ..config import SCRATCH_DIR
 from ..i18n import t
-from . import (documents, files, lembrete, memory, packages, pagina, python_exec,
-               skills, terminal, ver_tela, websearch)
+from . import (documents, files, imagem, lembrete, memory, packages, pagina,
+               python_exec, skills, terminal, ver_tela, websearch)
 
 
 def localize_specs(specs: list) -> list:
@@ -35,12 +38,35 @@ def localize_specs(specs: list) -> list:
     return specs
 
 
+def _guardar_texto_inteiro(text: str) -> str | None:
+    """Guarda o resultado INTEIRO no rascunho do TEO e devolve o caminho.
+
+    O corte de cabeca+cauda mostrava o comeco e o fim mas perdia o MEIO - que e'
+    justamente onde costumam estar os numeros. Com o arquivo, o modelo pode ler a
+    parte que faltou com read_file em vez de improvisar.
+    """
+    try:
+        pasta = SCRATCH_DIR / "cortados"
+        pasta.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        alvo = pasta / f"{stamp}.txt"
+        alvo.write_text(text, encoding="utf-8")
+        return str(alvo)
+    except OSError:
+        return None
+
+
 def truncate(text: str, limit: int = 6000) -> str:
     text = text if isinstance(text, str) else str(text)
     if len(text) <= limit:
         return text
     keep = limit // 2
-    return text[:keep] + t("tool.truncated", n=len(text)) + text[-keep:]
+    guardado = _guardar_texto_inteiro(text)
+    if guardado:
+        aviso = t("tool.truncated_saved", n=len(text), caminho=guardado)
+    else:
+        aviso = t("tool.truncated", n=len(text))
+    return text[:keep] + aviso + text[-keep:]
 
 
 @dataclass
@@ -78,6 +104,7 @@ class ToolBox:
             "lembrete": lembrete.run,
             "instalar_pacote": packages.run,
             "limpar_apoio": files.limpar_apoio,
+            "gerar_imagem": imagem.run,
         }
         # Copia da definicao original (portugues) + versao no idioma da tela: a
         # copia evita que um ToolBox novo herde o idioma de outro (testes e /lingua).
@@ -98,6 +125,7 @@ class ToolBox:
             lembrete.SPEC,
             packages.SPEC,
             files.LIMPAR_SPEC,
+            imagem.SPEC,
         ])
         self.specs = localize_specs(copy.deepcopy(self._specs_base))
 

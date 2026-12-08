@@ -1,5 +1,66 @@
 # Changelog
 
+## 0.2.62
+
+Itens do backlog (Documentos/backlog-teo-melhorias.md): resultado cortado que
+recupera, memoria escolhida por assunto, conferidor de formato em Python, licenca
+de Python pela AST e ferramenta de imagem com destino certo.
+
+- truncate(): todo resultado de ferramenta maior que 6000 chars era cortado em
+  cabeca + cauda, e o MEIO - onde costumam estar os numeros - se perdia sem aviso.
+  Agora o texto INTEIRO e gravado em ~/.bgh/scratch/cortados/<carimbo>.txt e o aviso
+  aponta o caminho, para o modelo ler a parte que faltou em vez de improvisar.
+- Memoria, selecao por turno (item 3): a BUSCA continua larga (OR de todas as
+  palavras uteis), para preferencia antiga nao se perder. O aperto aconteceu na
+  SELECAO: entram as memorias que casam 2 ou mais palavras diferentes do pedido;
+  se nenhuma casar 2, ficam as 2 melhores pelo bm25 (nunca volta a zero);
+  target=user pesa mais que target=note. Novo `relevante_ranked()` devolve
+  (alvo, texto, casas, score) - o ranking ficou visivel para teste (achado 10).
+- Memoria, prompt fixo (item 4): entravam so as 40 mais recentes, e preferencia
+  antiga saia por data. Agora o bloco e 30 recentes + ate 10 escolhidas pelo
+  assunto do pedido; target=user tem teto de caracteres dobrado; quando nao cabe,
+  solta primeiro a recente menos util e so depois caem as extras.
+- Compactacao (item 5 + achado 9): session.pre-compact.json era UM arquivo
+  sobrescrito a cada compactacao - a segunda compactacao apagava a primeira. Agora
+  existem copias datadas (session.pre-compact-<carimbo>.json) com poda em 3, e o
+  teste confere o CONTEUDO do arquivo (o dado da primeira compactacao continua
+  recuperavel em disco).
+- Resposta sem texto (item 6 + achado 11): quando as DUAS tentativas voltavam sem
+  texto, o turno fechava com o assistente VAZIO no historico. Agora o agente
+  devolve a frase "o modelo terminou sem texto de resposta" e a tela mostra um
+  unico aviso amarelo (sem duplicar a frase).
+- instalar_pacote (item 7 + achado 12): conferido com importlib.util.find_spec
+  antes de rodar o pip. Biblioteca ja instalada devolve "JA INSTALADO" e nao chama
+  o pip (antes, rich instalado mesmo assim chamou o pip uma vez).
+- Conferidor de formato (item 8, novo bgh/checker.py): as regras de formato do
+  pedido (sem negrito, item em linha propria, maximo de frases, frase curta, com
+  ou sem tabela, numeros preservados, caminho citado) sao checadas em PYTHON no
+  texto final, sem pedir ao modelo. O que tem conserto mecanico (asterisco
+  sobrando, bullet virando '- ', tabela sem linha de separacao, coluna desalinhada)
+  e consertado na hora; o que exige reescrita vira UMA chamada extra pedindo
+  somente a regra quebrada (com o teto e os numeros que sumiram). A ordem de
+  conserto nao entra no historico - entra a versao concertada. Liga/desliga com
+  /conferir (ou /check, /revisar); no config: format_checker.
+- Bloco de dados da compactacao (item 2): cada trecho ganha a etiqueta da
+  ferramenta que o produziu ([run_command], [read_file], ...) e o recorte preserva
+  primeiro a linha que tem numero/medida. Leitura repetida do mesmo arquivo entra
+  uma vez so.
+- Licenca de Python (item 13): a delecao era bloqueada por texto literal, entao
+  `os .remove("...")`, `getattr(os, "remove")(...)`, `__import__("os").unlink(...)`
+  e import com alias passavam sem perguntar. Agora `chamadas_de_delecao()` le a AST
+  (nomes reais de funcao/metodo, alias resolvido, os.system com rm) e nao confunde
+  `l.remove(2)` de lista com apagar arquivo.
+- Imagem (item 14, nova ferramenta gerar_imagem): entrega em ~/Documentos/imagens
+  (destino 'entrega', nome <ano>-<mes>-<dia>-<assunto>.png) ou rascunho em
+  ~/.bgh/scratch/imagens (destino 'rascunho', coberto pelo /limpar). Devolve o
+  caminho absoluto do PNG. Sem servidor de imagem no ar, a resposta diz o que
+  subir e manda nao inventar imagem. Config novos: imagens_url (padrao
+  http://127.0.0.1:8190/v1) e imagens_timeout_s (180).
+- Reabrir conversa: o ultimo pedido salvo escolhe as memorias relevantes do prompt
+  de abertura (antes o prompt fixo vinha sem pedido nenhum).
+- Suite local: 879 verificacoes gerais (tests/test_smoke.py, 6558 linhas) + 191 da
+  tela (tests/test_app.py). Nada commitado ainda.
+
 ## 0.2.61
 
 Os testes que deixaram o CI vermelho no macOS e no Windows (o programa nao mudou).

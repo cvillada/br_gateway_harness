@@ -15,6 +15,7 @@ Menu para o usuario (pensado para pessoa idosa):
 Por dentro continua o fluxo do Hermes: o/s/a/d, deny falha fechada.
 """
 
+import ast
 import fnmatch
 import re
 
@@ -72,7 +73,104 @@ def rule_label(key: str) -> str:
     return t(chave) if chave else key
 
 # Codigo Python que apaga arquivos tambem precisa de licenca.
+# Fallback para codigo que NAO da para ler como AST (sintaxe quebrada).
 DELETION_TOKENS = ["shutil.rmtree", "os.remove", "os.unlink", ".unlink(", 'system("rm', "system('rm"]
+
+# Item 13: a checagem de verdade e pela ARVORE do codigo (nomes reais de funcao e
+# metodo), nao por texto. Antes "os .remove(\"/tmp/x\")", getattr(os, "remove") e
+# __import__("os").unlink passavam sem pergunta porque o espaco/o truque mudava a
+# string procurada. O nome consertado pelo AST pega os tres.
+DELETION_ATTRS = frozenset(("remove", "unlink", "rmtree", "removedirs", "rmdir"))
+DELETION_MODULES = frozenset(("os", "shutil", "pathlib"))
+DELETION_COMANDOS = ("rm ", "rmdir", "del ")
+
+
+def _raiz_da_chamada(func) -> tuple:
+    """(nome_da_base, [atributos]) de os.path.rmtree / Path(x).unlink / x.y.z().
+
+    Base que nao e nome simples (chamada, subscrito) devolve raiz None - ainda assim
+    o ultimo atributo vale (ex.: Path('/a').unlink()).
+    """
+    atributos: list = []
+    atual = func
+    while isinstance(atual, ast.Attribute):
+        atributos.append(atual.attr)
+        atual = atual.value
+    if isinstance(atual, ast.Name):
+        return atual.id, list(reversed(atributos))
+    if isinstance(atual, ast.Call):
+        # __import__("os").unlink(...) ou importlib.import_module("shutil").rmtree(...)
+        fn = atual.func
+        nome_fn = fn.id if isinstance(fn, ast.Name) else ""
+        if nome_fn in ("__import__", "import_module") and atual.args:
+            primeiro = atual.args[0]
+            if isinstance(primeiro, ast.Constant) and isinstance(primeiro.value, str):
+                return primeiro.value, list(reversed(atributos))
+    return None, list(reversed(atributos))
+
+
+def _modulo_importado(arvore) -> dict:
+    """{nome_local: modulo_real} dos imports (import os.path as op -> op: os.path)."""
+    mapa: dict = {}
+    for no in ast.walk(arvore):
+        if isinstance(no, ast.Import):
+            for alias in no.names:
+                mapa[alias.asname or alias.name.split(".")[0]] = alias.name
+        elif isinstance(no, ast.ImportFrom) and no.module:
+            for alias in no.names:
+                mapa[alias.asname or alias.name] = f"{no.module}.{alias.name}"
+    return mapa
+
+
+def chamadas_de_delecao(code: str) -> list:
+    """Nomes REAIS de chamada que apagam arquivo: ["os.remove", "Path.unlink", ...].
+
+    Lista vazia = o codigo nao apaga nada (roda direto, sem pergunta).
+    `l.remove(item)` de lista NAO entra: so' marca 'remove' quando a base e um modulo
+    de arquivo (os/shutil/pathlib) - senao todo loop de lista viraria licenca.
+    """
+    try:
+        arvore = ast.parse(code)
+    except SyntaxError:
+        # Codigo que nem o Python le: volta para a checagem literal de sempre.
+        return [tok for tok in DELETION_TOKENS if tok in code]
+    modulos = _modulo_importado(arvore)
+    achados: list = []
+    for no in ast.walk(arvore):
+        if not isinstance(no, ast.Call):
+            continue
+        base, atributos = _raiz_da_chamada(no.func)
+        ultimo = atributos[-1] if atributos else ""
+        base_real = modulos.get(base, base) if base else None
+        modulo = (base_real or "").split(".")[0] if base_real else ""
+        if ultimo == "unlink":
+            achados.append(".".join(atributos) or "unlink")
+            continue
+        if ultimo in DELETION_ATTRS and modulo in DELETION_MODULES:
+            # nome completo: base real + TODOS os atributos (os.remove, shutil.rmtree)
+            achados.append(".".join([base_real] + atributos))
+            continue
+        # getattr(os, "remove") / getattr(shutil, "rmtree"): o nome vem como texto.
+        if isinstance(no.func, ast.Name) and no.func.id == "getattr" and len(no.args) >= 2:
+            alvo, nome_attr = no.args[0], no.args[1]
+            nome_local = alvo.id if isinstance(alvo, ast.Name) else ""
+            alvo_real = modulos.get(nome_local, nome_local)
+            if (isinstance(nome_attr, ast.Constant) and isinstance(nome_attr.value, str)
+                    and nome_attr.value in DELETION_ATTRS
+                    and (alvo_real or "").split(".")[0] in DELETION_MODULES):
+                achados.append(f"getattr({alvo_real}, {nome_attr.value})")
+            continue
+        # os.system("rm ..."), os.popen("rm ..."): apaga por fora do Python.
+        if ultimo in ("system", "popen") and modulo in DELETION_MODULES:
+            texto = " ".join(a.value for a in no.args if isinstance(a, ast.Constant)
+                             and isinstance(a.value, str))
+            if any(c in texto for c in DELETION_COMANDOS):
+                achados.append(f"{ultimo}({texto[:30]})")
+    saida: list = []
+    for item in achados:
+        if item and item not in saida:
+            saida.append(item)
+    return saida
 
 # --- Caminhos sensiveis para escrita ------------------------------------------
 SENSITIVE_PATH_RE = [
@@ -251,9 +349,10 @@ class Gate:
         why = _hard_match(code)
         if why:
             return False, t("gate.blocked_hard", why=t(why))
-        hit = next((t for t in DELETION_TOKENS if t in code), None)
+        perigosas = chamadas_de_delecao(code)
+        hit = ", ".join(perigosas) if perigosas else None
         if hit and "python delete" not in self.session_rules:
-            preview = "\n".join(code.splitlines()[:6])
+            preview = "\n".join(code.splitlines()[:6])   # o nome detectado vai no aviso
             if not self._ask_rule(
                 "python delete",
                 t("gate.py_delete_detail", hit=hit, preview=preview),

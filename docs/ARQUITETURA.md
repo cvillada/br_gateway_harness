@@ -17,7 +17,9 @@ bgh/
                     TELA) desenhada acima da linha de digitar durante o turno;
                     cada etapa e um evento real, nunca progresso de relogio
   agent.py          loop de tool-calling, anti-loop, compressao de contexto,
-                    sessao persistida, stop_event (botao de parar)
+                    sessao persistida, stop_event (botao de parar), conferidor de formato
+  checker.py        regras do pedido detectadas e checadas em Python (sem o modelo);
+                    conserto mecanico + ordem de reescrita so da regra quebrada
   llm.py            cliente OpenAI-compativel: chat, chat_stream (com should_stop),
                     reasoning_content, toggle de thinking, list_models
   approvals.py      gate de seguranca em camadas (ver Seguranca abaixo)
@@ -26,7 +28,7 @@ bgh/
   setup_wizard.py   assistente de 1 minuto com teste de conexao e auto-correcao
   tools/            run_command (interrumpivel), run_python, read/write/search_files,
                     web_search/web_extract (DDG, sem API), memory, skill,
-                    make_document, instalar_pacote
+                    make_document, instalar_pacote, gerar_imagem, limpar_apoio
   skills_default/   skills de fabrica (viajam no pacote; copiadas para ~/.bgh/skills)
 ```
 
@@ -41,10 +43,15 @@ bgh/
    Ao bater o teto com a tarefa em andamento, o harness marca a saida como ENTREGA
    PARCIAL e guarda a conversa (nao entrega documento pela metade como se fosse final).
 4. Streaming: `llm.chat_stream` empurra pedacos de texto/pensamento para a UI ao vivo.
-5. Contexto acima do orcamento: `Agent._compress_if_needed` resume a parte antiga,
-   levando junto o bloco de DADOS literais (numeros/trechos) e guardando
-   `session.pre-compact.json` antes de sobrescrever a conversa.
-6. Historico salvo em `~/.bgh/session.json` (retoma na proxima abertura).
+5. Saida conferida: `Agent._conferir_formato` passa o texto final no `checker` (regras do
+   pedido + preferencias salvas na memoria); conserto mecanico primeiro, depois UMA
+   reescrita pedindo so a regra quebrada. O historico recebe a versao concertada.
+6. Contexto acima do orcamento: `Agent._compress_if_needed` resume a parte antiga,
+   levando junto o bloco de DADOS literais etiquetados por ferramenta ([run_command],
+   [read_file]) com a linha de medida preservada, e guardando `session.pre-compact.json`
+   mais copias datadas (poda em 3) antes de sobrescrever a conversa.
+7. Historico salvo em `~/.bgh/session.json` (retoma na proxima abertura; o ultimo
+   pedido salvo escolhe as memorias relevantes do prompt de abertura).
 
 ## Botao de parar (CTRL+C / ESC na tela fixa)
 
@@ -67,11 +74,18 @@ Camadas do gate (`approvals.py`):
    revisavel com `bgh approvals`.
 4. Escrita em caminho sensivel (/etc, ~/.ssh, .env) e sobrescritura de arquivo
    existente sempre perguntam. Enter sozinho ou numero invalido = NAO (falha fechada).
+5. Codigo Python: `chamadas_de_delecao()` parseia a AST e resolve alias de import, entao
+   chamada esquisita de remove/unlink/rmtree e `sh.rmtree` pedem licenca; metodo homonimo
+   de lista/dict (`l.remove(2)`) nao dispara a pergunta.
 
 ## Memoria e skills
 
 - `~/.bgh/memory.db` (SQLite): target user (quem e o usuario) e note (fatos da maquina);
   volta para o system prompt das proximas conversas.
+- Busca LARGA (OR das palavras uteis) + selecao APERTADA por turno: `relevante_ranked()`
+  devolve (alvo, texto, casas, score bm25); entram as que casam 2+ palavras, senao as 2
+  melhores por score; user pesa mais que note. `load_lines(pedido=...)` monta o prompt
+  fixo com 30 recentes + ate 10 relevantes ao ultimo pedido (teto dobrado para user).
 - `~/.bgh/skills/<nome>/SKILL.md`: o Motor cria/atualiza ao aprender um procedimento
   que funcionou. Skills de fabrica em `bgh/skills_default/` viajam no pacote e sao
   escritas sob medida para as ferramentas do Motor (nao copiadas de outros agentes).

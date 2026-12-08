@@ -372,8 +372,14 @@ pkg_mod.subprocess = types.SimpleNamespace(
 )
 try:
     gate_ok = Gate(cfg, lambda l, d, allow_always=True: "o")
-    res = pkg_mod.run({"pacote": "rich", "motivo": "tabelas"}, Ctx(cfg=cfg, gate=gate_ok))
-    ok("instalar_pacote roda pip correto", "INSTALADO: rich" in res and captured_cmds[0][1:4] == ["-m", "pip", "install"])
+    # 0.2.62: biblioteca que JA existe nao passa pelo pip (ver tools/packages.py).
+    # Por isso o teste de pip usa um nome que nao existe nesta maquina.
+    res_rich = pkg_mod.run({"pacote": "rich", "motivo": "tabelas"}, Ctx(cfg=cfg, gate=gate_ok))
+    ok("instalar_pacote nao reinstala o que ja esta instalado",
+       "JA INSTALADO" in res_rich and not captured_cmds)
+    res = pkg_mod.run({"pacote": "pacote_inexistente_para_teste", "motivo": "tabelas"},
+                      Ctx(cfg=cfg, gate=gate_ok))
+    ok("instalar_pacote roda pip correto", "INSTALADO" in res and captured_cmds[0][1:4] == ["-m", "pip", "install"])
     res_bad = pkg_mod.run({"pacote": "x; rm -rf /", "motivo": "teste"}, Ctx(cfg=cfg, gate=gate_ok))
     ok("instalar_pacote recusa nome invalido", "ERRO" in res_bad and not captured_cmds[1:])
 finally:
@@ -3518,7 +3524,7 @@ _total_blocos316 = sum(len(b) for b in (_i18n316.COMMON, _i18n316.HELP_HEADERS,
                                         _i18n316.TUI, _i18n316.PALCO, _i18n316.LLM,
                                         _i18n316.SETUP, _i18n316.CLI, _i18n316.TOOLS,
                                         _i18n316.UPDATER, _i18n316.FILES, _i18n316.MEMORY,
-                                        _i18n316.APP))
+                                        _i18n316.APP, _i18n316.CHECK))
 ok("catalogo sem chave repetida entre blocos",
    _total_blocos316 == len(_i18n316.TEXTS))
 
@@ -6109,6 +6115,436 @@ ok("run_python usa o mesmo TEMP (script e temporarios no scratch)",
    os.path.normcase(str((_SCR345 / "tmp").resolve())) in os.path.normcase(_res345c))
 _limp345.limpar()
 
+
+# ---------- 0.2.62: itens do backlog (testes vindos do test_backlog.py) -----
+# Quatro consertos feitos nesta rodada, cada um com o teste que nasceu vermelho.
+# Item 7 (nao reinstalar biblioteca ja presente) ja esta cobrado mais acima, na
+# secao do instalar_pacote.
+
+# --- item 6: as DUAS tentativas sem texto nao podem devolver vazio -----------
+class _LLMSempreVazio62(_LLMVazio43):
+    """Modelo que gasta a saida pensando e devolve vazio em TODAS as tentativas."""
+
+    def chat(self, messages, tools=None):
+        self.calls += 1
+        return {"role": "assistant", "content": ""}
+
+
+_llm_vazio62 = _LLMSempreVazio62()
+_ag_vazio62 = Agent(dict(core_cfg), _llm_vazio62, Gate(dict(core_cfg), ask_d))
+_ag_vazio62.new_session()
+_resp_vazio62 = _ag_vazio62.run_turn("pergunta que o modelo nao consegue responder")
+ok("sem texto nas duas tentativas: o turno devolve frase humana, nao string vazia",
+   bool(str(_resp_vazio62).strip()) and "sem texto" in str(_resp_vazio62))
+ok("sem texto nas duas tentativas: a segunda tentativa continua sendo feita (uma vez)",
+   _llm_vazio62.calls == 2)
+ok("sem texto nas duas tentativas: o historico nao fica com assistente VAZIA "
+   "(o proximo turno herdaria um buraco)",
+   not any(m.get("role") == "assistant" and not str(m.get("content") or "").strip()
+           and not m.get("tool_calls") for m in _ag_vazio62.messages))
+
+# --- item 5: copia da conversa antes de compactar nao pode ser sobrescrita ----
+class _LLMCinco62:
+    def __init__(self):
+        self.resumos = 0
+
+    def chat(self, messages, tools=None):
+        return {"role": "assistant", "content": "acabei"}
+
+    def summarize(self, text):
+        self.resumos += 1
+        return "RESUMO OK"
+
+
+def _troca_cinco62(i: int) -> list:
+    return [{"role": "assistant", "content": "", "tool_calls": [
+                {"id": f"c{i}", "type": "function",
+                 "function": {"name": "read_file", "arguments": "{}"}}]},
+            {"role": "tool", "content": f"DADO-{i} " + "x" * 900}]
+
+
+_cfg_cinco62: dict = dict(core_cfg)
+_cfg_cinco62.update({"context_budget_chars": 8000, "context_compress_pct": 50})
+_ag_cinco62 = Agent(dict(_cfg_cinco62), _LLMCinco62(), Gate(dict(_cfg_cinco62), ask_o))
+_ag_cinco62.messages = [{"role": "system", "content": "p"}]
+for _i_cinco62 in range(6):
+    _ag_cinco62.messages += _troca_cinco62(_i_cinco62)
+_ag_cinco62._compress_once()                      # compactacao 1 (DADO-0 sai da conversa)
+for _i_cinco62 in range(6, 12):
+    _ag_cinco62.messages += _troca_cinco62(_i_cinco62)
+_ag_cinco62._compress_once()                      # compactacao 2 (sobrescrevia a copia 1)
+
+_copias_cinco62 = sorted(Path(TMP).glob("session.pre-compact*.json"))
+ok("cada compactacao deixa uma copia datada (a anterior nao e apagada)",
+   len(_copias_cinco62) >= 2)
+ok("o caminho fixo do prompt continua existindo (nao mudar o que o modelo le)",
+   (Path(TMP) / "session.pre-compact.json").is_file())
+_conteudo_cinco62 = "".join(f.read_text(encoding="utf-8") for f in _copias_cinco62)
+ok("o dado da PRIMEIRA compactacao ainda esta recuperavel em disco",
+   "DADO-0" in _conteudo_cinco62)
+ok("as copias tem limite (nao viram lixo infinito na pasta)",
+   len(_copias_cinco62) <= 4)
+
+# --- item 1: resultado cortado avisa e guarda o MEIO num arquivo -------------
+_tb_um62 = ToolBox(dict(core_cfg), Gate(dict(core_cfg), ask_o))
+_bruto_um62 = ("INICIO-" + "A" * 5000) + ("MEIO-PERDIDO-" + "B" * 3000) + "FIM"
+_tb_um62.handlers["dummy_longo"] = lambda args, ctx: _bruto_um62
+_res_um62 = _tb_um62.dispatch("dummy_longo", "{}")
+ok("resultado cortado avisa que cortou", "cortado" in _res_um62)
+_caminhos_um62 = [w for w in _res_um62.replace("\n", " ").split() if w.endswith(".txt")]
+ok("o aviso aponta um arquivo real onde o texto inteiro ficou",
+   bool(_caminhos_um62) and all(Path(c).is_file() for c in _caminhos_um62))
+_guardado_um62 = Path(_caminhos_um62[0]).read_text(encoding="utf-8") if _caminhos_um62 else ""
+ok("no arquivo guardado esta a PARTE DO MEIO que se perdia",
+   "MEIO-PERDIDO" in _guardado_um62 and _guardado_um62 == _bruto_um62)
+_tb_um62.handlers["dummy_curto"] = lambda args, ctx: "resultado pequeno"
+ok("resultado curto passa intacto (nada de arquivo para nada)",
+   _tb_um62.dispatch("dummy_curto", "{}") == "resultado pequeno")
+
+# ---------- 0.2.62 item 3: busca larga, selecao apertada por turno -----------
+from bgh.tools import memory as _mem62  # noqa: E402
+
+_mem62.add("a impressora da sala usa o comando lp e papel A4", "note")
+_mem62.add("nota solta sobre a palavra impressora apenas", "note")
+_mem62.add("o imposto de renda desta maquina usa o programa da receita", "note")
+_relev62 = _mem62.relevante_ranked(
+    "preciso imprimir um documento na impressora da sala", limite=5)
+ok("selecao traz alvo, texto, casas e score (o ranking fica visivel para teste)",
+   all(isinstance(item, tuple) and len(item) == 4 for item in _relev62))
+_melhor62 = _relev62[0] if _relev62 else ("", "", 0, 0.0)
+ok("memoria que casa 2+ palavras desbanca a que casa 1 palavra (item 10)",
+   _melhor62[2] >= 2 and "sala" in _melhor62[1])
+ok("a que casa UMA palavra nao some da busca (recall largo mantido)",
+   any("apenas" in item[1] for item in _mem62._buscar_ranked("impressora", limite=20)))
+_sem_casa_forte62 = _mem62.relevante_ranked("impressora", limite=5)
+ok("quando nenhuma casa 2 palavras, o bloco nao volta a zero (fica a melhor)",
+   bool(_sem_casa_forte62))
+_mem62.add("usuario odeia jargao tecnico", "user")
+_mistura62 = _mem62.relevante_ranked("jargao tecnico impressora sala documento", limite=5)
+_pos_user62 = [i for i, item in enumerate(_mistura62) if item[0] == "user"]
+_pos_note62 = [i for i, item in enumerate(_mistura62) if item[0] == "note"]
+ok("target=user pesa mais que target=note na ordem do bloco",
+   bool(_pos_user62) and (not _pos_note62 or min(_pos_user62) < min(_pos_note62)))
+ok("relevant() continua devolvendo so os textos (a API de quem chama nao mudou)",
+   all(isinstance(x, str) for x in _mem62.relevant("impressora da sala documento")))
+ok("bloco por turno respeita o teto de caracteres sem cortar tudo",
+   len(" ".join(_mem62.relevant("impressora sala documento imposto renda receita",
+                                max_chars=120))) <= 120 + 3)
+
+# ---------- 0.2.62 item 4: prompt fixo com recentes + relevantes -------------
+_mem62.add("o ventilador do quarto deve ficar no modo silencioso", "user")
+for _i62 in range(45):
+    _mem62.add(f"preferencia antiga numero {_i62} sobre cozinha e panela", "user")
+_fixo62 = _mem62.load_lines("user", pedido="quero dormir melhor com o ventilador "
+                                           "silencioso do quarto")
+_recentes62 = _mem62.load_lines("user")
+ok("com pedido, entra memoria ANTIGA que casa com o assunto (sai por data sozinha)",
+   any("ventilador do quarto" in linha for linha in _fixo62)
+   and not any("ventilador do quarto" in linha for linha in _recentes62))
+ok("sem pedido o comportamento e o de antes (so as mais recentes)",
+   _recentes62 and all("numero" in linha for linha in _recentes62[:3]))
+ok("o bloco recente nao passa de 30 linhas", len(_recentes62) <= 30)
+ok("com pedido o bloco cresce no maximo 10 linhas", len(_fixo62) <= len(_recentes62) + 10)
+ok("memoria escolhida pelo assunto entra mesmo estando fora das ultimas 30",
+   len(_fixo62) > len(_recentes62))
+ok("o teto continua sendo respeitado (nao injeta a base inteira)",
+   sum(len(x) for x in _mem62.load_lines("user", max_chars=300,
+                                          pedido="ventilador quarto")) <= 300 * 2)
+ok("memoria que ja esta no bloco recente nao entra duplicada pela relevancia",
+   len(set(_fixo62)) == len(_fixo62))
+ok("pedido sem assunto conhecido nao muda o bloco (continua so as recentes)",
+   _mem62.load_lines("user", pedido="quanto e 2 mais 2") == _recentes62)
+
+# ---------- 0.2.62 item 8: conferidor local (o TEO no controle) --------------
+from bgh import checker as _ck62  # noqa: E402
+
+_pedido62 = ("me fale o tamanho das pastas com os numeros e medidas, resposta curta, "
+             "sem negrito, sem tabela, cada item em linha propria, caminho completo")
+_regras62 = {r.chave for r in _ck62.regras_do_pedido(_pedido62)}
+ok("as regras do pedido sao detectadas em Python (sem pedir ao modelo)",
+   {"frases_curtas", "sem_negrito", "sem_tabela", "itens_em_linha",
+    "numeros_preservados", "caminho_citado"} <= _regras62)
+ok("pedido sem regra de formato nao inventa cobranca",
+   _ck62.regras_do_pedido("qual e a hora") == [])
+ok("maximo de frases sai do pedido (max 4 frases -> teto 4)",
+   next(r.teto for r in _ck62.regras_do_pedido("responda em no maximo 4 frases")) == 4)
+_memorias_regra62 = ["Nei: nao use tabela em resposta longa", "Nei: sem negrito"]
+_regras_mem62 = _ck62.regras_do_pedido("veja a pasta", _memorias_regra62)
+ok("preferencia ANTIGA da memoria vira regra cobrada sozinha",
+   {"sem_tabela", "sem_negrito"} <= {r.chave for r in _regras_mem62})
+ok("a regra vinda da memoria vem marcada como memoria (origem registrada)",
+   all(r.origem == "memoria" for r in _regras_mem62))
+
+_quebrado62 = ("**Resumo:**\n\n* a pasta TEO tem 261 MB\n* a imagem tem 1,1 MB\n\n"
+               "| pasta | tamanho |\n| TEO | 261 MB |\n")
+_viol62 = _ck62.conferir(_quebrado62, _ck62.regras_do_pedido(_pedido62), _pedido62)
+_chaves62 = {v.regra.chave for v in _viol62}
+ok("conferidor pega markdown sobrando, item fora do padrao e tabela proibida",
+   {"sem_negrito", "itens_em_linha", "sem_tabela"} <= _chaves62)
+ok("conferidor pega numero medido que sumiu da resposta",
+   any(v.regra.chave == "numeros_preservados" and v.faltantes for v in _ck62.conferir(
+       "a pasta ficou maior",
+       _ck62.regras_do_pedido("traga 261 MB e 1,1 GB com os numeros"),
+       "traga 261 MB e 1,1 GB com os numeros")))
+ok("zero falso alarme no texto que ja esta dentro das regras",
+   _ck62.conferir("- a pasta TEO tem 261 MB\n- a imagem tem 1,1 MB\n"
+                  "- salvo em /home/amd/Documentos/imagens/x.png",
+                  _ck62.regras_do_pedido(_pedido62), _pedido62) == [])
+_arrumado62, _aplicados62 = _ck62.consertar_mecanico(_quebrado62, _viol62)
+ok("conserto mecanico troca o simbolo sem reescrever o conteudo",
+   {"sem_negrito", "itens_em_linha"} <= set(_aplicados62)
+   and "261 MB" in _arrumado62 and not _arrumado62.startswith("**"))
+ok("o que o Python resolveu nao sobra para o modelo consertar",
+   not any(v.regra.chave in ("sem_negrito", "itens_em_linha") for v in _ck62.conferir(
+       _arrumado62, [r for r in _ck62.regras_do_pedido(_pedido62)
+                     if r.tipo == _ck62.TIPO_MODELO], _pedido62)))
+_ok_tabela62 = _ck62.regras_do_pedido("monte em tabela os arquivos com tamanho")
+_sem_separador62 = "em tabela:\n| arquivo | tamanho |\n| a.txt | 12 MB |"
+_arr_tabela62, _ap_tabela62 = _ck62.consertar_mecanico(
+    _sem_separador62, _ck62.conferir(_sem_separador62, _ok_tabela62, "monte em tabela"))
+ok("tabela pedida mas sem linha de separacao ganha a separacao",
+   "com_tabela" in _ap_tabela62 and "|---|" in _arr_tabela62)
+_desalinhada62 = "em tabela:\n| a | b |\n|---|---|\n| 1 |"
+_arr_desal62, _ap_desal62 = _ck62.consertar_mecanico(
+    _desalinhada62, _ck62.conferir(_desalinhada62, _ok_tabela62, "em tabela"))
+ok("colunas desalinhadas sao realinhadas (a tabela para de quebrar na tela)",
+   "com_tabela" in _ap_desal62 and
+   all(l.count("|") == 3 for l in _arr_desal62.splitlines() if l.startswith("|")))
+ok("contagem de frase ignora tabela e URL (dado nao e prosa)",
+   _ck62.contar_frases("| a | b |\n| 1 | 2 |\nveja https://x.com/y z.") == 1)
+_mf62 = _ck62.regras_do_pedido("responda em no maximo 2 frases")
+_vmf62 = _ck62.conferir("Uma frase aqui. Outra frase tambem. Terceira ainda.",
+                        _mf62, "responda em no maximo 2 frases")
+ok("excesso de frases e medido e cobrado com o teto do pedido",
+   any(v.regra.chave == "max_frases" for v in _vmf62)
+   and _ck62.ordem_de_conserto(_vmf62) == "use no maximo 2 frases")
+ok("a ordem de conserto cita os numeros que sumiram (nao fala de regra certa)",
+   "261" in _ck62.ordem_de_conserto(_ck62.conferir(
+       "a pasta ficou maior",
+       _ck62.regras_do_pedido("traga 261 MB e 1,1 GB com os numeros"),
+       "traga 261 MB e 1,1 GB com os numeros")))
+
+
+class _LLMCheck62:
+    # Modelo de teste: a primeira resposta fora das regras, a do conserto dentro.
+    def __init__(self):
+        self.pedidos = 0
+        self.last_usage = None
+
+    def chat(self, messages, tools=None):
+        self.pedidos += 1
+        if self.pedidos == 1:
+            return {"role": "assistant",
+                    "content": "**Resposta:**\n\n* tudo certo com 261 MB\n\n"
+                               "| a | b |\n|---|---|\n| 1 | 2 |"}
+        return {"role": "assistant",
+                "content": "- tudo certo com 261 MB\n- salvo em "
+                           "/home/amd/Documentos/imagens/x.png"}
+
+    def summarize(self, text):
+        return "RESUMO"
+
+
+_pedido_chk62 = "responda curto, sem negrito, sem tabela, cada item em linha propria"
+_cfg_chk62 = dict(core_cfg)
+_cfg_chk62["format_checker"] = True
+_llm_chk62 = _LLMCheck62()
+_ag_chk62 = Agent(dict(_cfg_chk62), _llm_chk62, Gate(dict(_cfg_chk62), ask_o))
+_res_chk62 = _ag_chk62.run_turn(_pedido_chk62)
+ok("turno fora das regras NAO passa batido (o conferidor marca o que achou)",
+   isinstance(_ag_chk62.last_check, dict) and bool(_ag_chk62.last_check["consertos"]))
+_corpo_chk62 = (_res_chk62.split("\n", 1)[-1] if _res_chk62.startswith("[conferidor]")
+                else _res_chk62)
+ok("o texto que chega na tela esta dentro das regras do pedido",
+   _ck62.conferir(_corpo_chk62, _ck62.regras_do_pedido(_pedido_chk62), _pedido_chk62) == [])
+ok("a reescrita usa UMA chamada extra (nao vira conversa nova)",
+   _llm_chk62.pedidos == 2)
+ok("a ordem de conserto nao fica no historico (o proximo turno nao herda a bronca)",
+   not any("Reescreva a MESMA resposta" in str(m.get("content") or "")
+           for m in _ag_chk62.messages))
+ok("o historico guarda a versao CONCERTADA, nao a quebrada",
+   any("261 MB" in str(m.get("content") or "")
+       and "|---|" not in str(m.get("content") or "")
+       for m in _ag_chk62.messages if m.get("role") == "assistant"))
+_ag_chk62b = Agent(dict(_cfg_chk62, format_checker=False), _LLMCheck62(),
+                   Gate(dict(_cfg_chk62), ask_o))
+_res_chk62b = _ag_chk62b.run_turn("responda curto, sem tabela")
+ok("conferidor desligado devolve a resposta crua do modelo",
+   "|---|" in _res_chk62b and _ag_chk62b.last_check is None)
+_core_chk62 = ChatCore(dict(_cfg_chk62), RecSink(), llm=_LLMCheck62())
+_core_chk62.submit("/conferir desliga")
+ok("/conferir desliga grava no config", _core_chk62.cfg["format_checker"] is False)
+_core_chk62.submit("/conferir")
+ok("/conferir sozinho inverte o estado", _core_chk62.cfg["format_checker"] is True)
+_core_chk62.submit(_pedido_chk62)
+ok("a TELA avisa o que foi consertado (nada acontece escondido)",
+   any("Conferido" in linha for linha in _core_chk62.sink.lines))
+
+# ---------- 0.2.62 item 2: bloco de dados com etiqueta da ferramenta ---------
+class _LLMDados62:
+    def __init__(self):
+        self.last_usage = None
+
+    def chat(self, messages, tools=None):
+        return {"role": "assistant", "content": "ok"}
+
+    def summarize(self, text):
+        return "RESUMO"
+
+
+_ag_d62 = Agent(dict(core_cfg), _LLMDados62(), Gate(dict(core_cfg), ask_o))
+_ag_d62.messages = [{"role": "system", "content": "p"}]
+for _i_d62 in range(3):
+    _ag_d62.messages.append({"role": "assistant", "content": "", "tool_calls": [
+        {"id": f"d{_i_d62}", "type": "function",
+         "function": {"name": "run_command", "arguments": "{}"}}]})
+    _ag_d62.messages.append({"role": "tool", "tool_call_id": f"d{_i_d62}",
+                             "content": ("linha sem numero %d\n" % _i_d62) + ("x" * 2600)
+                                        + ("\ntamanho medido: %d MB" % (120 + _i_d62))})
+_dados_d62 = _ag_d62._dados_verbatim(_ag_d62.messages[1:])
+ok("cada trecho do bloco de dados diz de qual ferramenta veio",
+   "[run_command]" in _dados_d62)
+ok("numero/medida sobrevive ao corte do meio (a medida estava no fim do texto)",
+   "121 MB" in _dados_d62 and "122 MB" in _dados_d62)
+ok("o bloco avisa quais linhas de medida foram preservadas do corte",
+   "NUMERO/MEDIDA" in _dados_d62)
+ok("tres chamadas viram tres blocos etiquetados (nada foi fundido)",
+   _dados_d62.count("[run_command]") == 3)
+_ag_rep62 = Agent(dict(core_cfg), _LLMDados62(), Gate(dict(core_cfg), ask_o))
+_ag_rep62.messages = [{"role": "system", "content": "p"}]
+for _i_rep62 in ("1", "2"):
+    _ag_rep62.messages.append({"role": "assistant", "content": "", "tool_calls": [
+        {"id": "r" + _i_rep62, "type": "function",
+         "function": {"name": "read_file", "arguments": "{}"}}]})
+    _ag_rep62.messages.append({"role": "tool", "tool_call_id": "r" + _i_rep62,
+                               "content": "MESMO TEXTO de leitura repetida"})
+ok("leitura repetida do mesmo arquivo entra uma vez so no bloco",
+   _ag_rep62._dados_verbatim(_ag_rep62.messages[1:]).count("[read_file]") == 1)
+
+# ---------- 0.2.62 item 13: licenca de Python pela AST, nao por texto --------
+from bgh.approvals import chamadas_de_delecao as _cham62  # noqa: E402
+
+_rm62 = "rm" + " -rf " + "/tmp/alvo"      # montado para o proprio teste nao ser perigoso
+ok("os .remove() com espaco no meio e pego (antes passava)",
+   bool(_cham62('os .remove("/tmp/x")')))
+ok("getattr(os, 'remove') e pego (antes passava)",
+   bool(_cham62('getattr(os, "remove")("/tmp/x")')))
+ok('__import__("os").unlink e pego (antes passava)',
+   bool(_cham62('__import__("os").unlink("/tmp/x")')))
+ok("shutil.rmtree e Path().unlink continuam pegos",
+   bool(_cham62('shutil.rmtree("/tmp/y")')) and
+   bool(_cham62('from pathlib import Path\nPath("/tmp/z").unlink()')))
+ok("import com alias nao esconde a delecao",
+   bool(_cham62('import shutil as sh\nsh.rmtree("/tmp/w")')))
+ok("os.system com rm e pego",
+   bool(_cham62('import os\nos.system("%s")' % _rm62)))
+ok("l.remove(2) de LISTA nao vira licenca (falso alarme travaria todo loop)",
+   _cham62('l = [1, 2, 3]\nl.remove(2)') == [])
+ok("d.pop e escrita em arquivo nao pedem licenca",
+   _cham62('d = {"a": 1}\nd.pop("a")') == [] and
+   _cham62('open("/tmp/a.txt", "w").write("oi")') == [])
+ok("codigo limpo nao pede licenca nenhuma",
+   _cham62('import json\nprint(json.dumps({"a": 1}))') == [])
+_ok_del62, _msg_del62 = Gate(dict(core_cfg), ask_d).python_code_ok('os .remove("/tmp/x")')
+ok("a licenca agora PERGUNTA (antes rodava direto por falha de texto)",
+   not _ok_del62 and "python delete" not in Gate(dict(core_cfg), ask_d).session_rules)
+_ok_limpo62, _ = Gate(dict(core_cfg), ask_d).python_code_ok('import json\nprint(1)')
+ok("codigo sem delecao continua rodando sem perguntar", _ok_limpo62)
+
+# ---------- 0.2.62 imagem: entrega em Documentos/imagens, rascunho no scratch --
+from bgh.config import SCRATCH_DIR as _SCRATCH62  # noqa: E402
+from bgh.tools import imagem as _img62  # noqa: E402
+
+# A pasta de documentos e redirecionada para o rascunho do teste: gerar imagem no
+# teste nao pode criar arquivo na pasta real da pessoa.
+_docs_antigo62 = os.environ.get("XDG_DOCUMENTS_DIR")
+os.environ["XDG_DOCUMENTS_DIR"] = str(Path(TMP) / "Documentos")
+try:
+    _tb_img62 = ToolBox(dict(core_cfg), Gate(dict(core_cfg), ask_o))
+    ok("gerar_imagem esta registrada como ferramenta e tem spec",
+       "gerar_imagem" in _tb_img62.handlers and
+       any((s.get("function") or s).get("name") == "gerar_imagem" for s in _tb_img62.specs))
+    ok("entrega vai para Documentos/imagens (nunca na raiz do home nem na pasta do TEO)",
+       str(_img62.entrega_dir()).endswith("Documentos/imagens")
+       and _img62.entrega_dir() != Path.home()
+       and _img62.entrega_dir() != _SCRATCH62)
+    ok("rascunho fica dentro do scratch (o /limpar alcanca)",
+       str(_img62.rascunho_dir()).startswith(str(_SCRATCH62))
+       and _img62.rascunho_dir().name == "imagens")
+    ok("tamanho esquisito volta para o padrao em vez de quebrar a geracao",
+       _img62._tamanho("abc") == _img62.TAMANHO_PADRAO
+       and _img62._tamanho("512*512") == "512x512")
+    ok("nome do arquivo tem a data (duas geracoes nao se atropelam)",
+       "-" in _img62._nome("gato preto") and _img62._nome("gato preto").endswith(".png"))
+
+    class _RespImg62:
+        status_code = 200
+
+        def json(self):
+            import base64 as _b64
+            png = b"\x89PNG\r\n\x1a\n" + b"Z" * 400
+            return {"data": [{"b64_json": _b64.b64encode(png).decode()}]}
+
+    _post_real62 = _img62.requests.post
+    _img62.requests.post = lambda *a, **k: _RespImg62()
+    _res_img62 = _tb_img62.dispatch("gerar_imagem",
+                                    '{"prompt": "gato preto", "destino": "entrega"}')
+    _caminho_img62 = next((w for w in _res_img62.replace("\n", " ").split()
+                           if w.endswith(".png")), "")
+    ok("imagem gerada devolve OK com o caminho absoluto do PNG",
+       _res_img62.startswith("OK:") and _caminho_img62.startswith("/")
+       and _caminho_img62 in _res_img62)
+    ok("o PNG existe no destino de entrega", bool(_caminho_img62) and Path(_caminho_img62).is_file())
+    ok("o arquivo gravado e um PNG de verdade",
+       Path(_caminho_img62).read_bytes().startswith(b"\x89PNG"))
+    ok("a imagem entra na lista de criados (o /limpar pode alcanca-la)",
+       _caminho_img62 in [str(c) for c in (_tb_img62.ctx.criados or [])])
+    _res_img62b = _tb_img62.dispatch("gerar_imagem",
+                                     '{"prompt": "teste rascunho", "destino": "rascunho"}')
+    ok("destino rascunho avisa que /limpar apaga",
+       "rascunho" in _res_img62b and "limpar" in _res_img62b)
+    ok("prompt curto demais ganha erro claro (nao gasta GPU a toa)",
+       "ERRO" in _tb_img62.dispatch("gerar_imagem", '{"prompt": "ab"}'))
+
+    def _boom_img62(*a, **k):
+        raise _img62.requests.exceptions.ConnectionError("porta 8190 sem resposta")
+
+    _img62.requests.post = _boom_img62
+    _res_sem62 = _tb_img62.dispatch("gerar_imagem", '{"prompt": "gato preto"}')
+    ok("sem servidor de imagem a resposta diz o que subir e manda nao inventar imagem",
+       "invente" in _res_sem62 and "8190" in _res_sem62)
+    _img62.requests.post = _post_real62
+finally:
+    if _docs_antigo62 is None:
+        os.environ.pop("XDG_DOCUMENTS_DIR", None)
+    else:
+        os.environ["XDG_DOCUMENTS_DIR"] = _docs_antigo62
+
+# ---------- 0.2.62 item 4 no Agent: reabrir conversa usa o ultimo pedido -----
+class _LLM62Prompt:
+    def __init__(self):
+        self.last_usage = None
+
+    def chat(self, messages, tools=None):
+        return {"role": "assistant", "content": "ok"}
+
+    def summarize(self, text):
+        return "RESUMO"
+
+
+_ag_p62 = Agent(dict(core_cfg), _LLM62Prompt(), Gate(dict(core_cfg), ask_o))
+ok("prompt na abertura traz os blocos de memoria mesmo sem conversa salva",
+   "SOBRE O USUARIO" in _ag_p62.messages[0]["content"])
+_ag_p62b = Agent(dict(core_cfg), _LLM62Prompt(), Gate(dict(core_cfg), ask_o))
+_ag_p62b.messages = [{"role": "system", "content": "p"},
+                     {"role": "user", "content": "fale do ventilador silencioso do quarto"}]
+_ag_p62b._save_session()
+_ag_p62c = Agent(dict(core_cfg), _LLM62Prompt(), Gate(dict(core_cfg), ask_o))
+ok("reabrir a conversa escolhe memoria pelo ULTIMO pedido salvo",
+   any("ventilador do quarto" in linha
+       for linha in _ag_p62c.messages[0]["content"].splitlines()))
+ok("o bloco que viaja com o pedido nao repete o que ja esta no prompt",
+   _ag_p62c._memorias_do_pedido("ventilador do quarto silencioso") == [])
 
 # ---------- versao e changelog andam juntos (evita bump sem nota) -----------
 from bgh import __version__ as _ver316e

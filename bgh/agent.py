@@ -19,6 +19,7 @@ from .i18n import t
 from .prompts import build_system_prompt
 from .tools import ToolBox
 from .tools.memory import load_lines, relevant as memorias_relevantes
+from . import checker
 from .tools.skills import discover, index_lines
 
 # Mensagem mostrada/quando o usuario manda parar (botao CTRL+C / ESC na UI).
@@ -89,6 +90,9 @@ class Agent:
         self.last_reasoning: list[str] = []
         self.last_compressed = False
         self.last_streamed = False
+        # Conferidor de formato (item 8): o que foi checado e o que foi consertado
+        # no texto final deste turno (a tela usa isto para avisar a pessoa).
+        self.last_check: dict | None = None
         # Reserva de provedor: cliente principal guardado quando a troca acontece,
         # para voltar no turno seguinte (a reserva nao "gruda" na conversa).
         self._llm_principal: LLM | None = None
@@ -115,18 +119,51 @@ class Agent:
         # ferramentas e rodadas na hora (igual ao CTRL+C do Hermes).
         self.stop_event = threading.Event()
         self.tools = ToolBox(cfg, gate, stop_event=self.stop_event)
-        self.messages = [self._system_message()]
-        self._load_session()
+        # O historico salvo e lido ANTES do prompt: o ultimo pedido da conversa
+        # escolhida diz QUEL memorias antigas continuam valendo (item 4).
+        historico = self._ler_historico()
+        self.messages = [self._system_message(self._ultimo_pedido(historico))]
+        self.messages.extend(historico)
 
-    def _system_message(self) -> dict:
+    @staticmethod
+    def _ler_historico() -> list:
+        """Conversa salva (lista vazia se nao existe ou esta corrompida)."""
+        if not SESSION_FILE.exists():
+            return []
+        try:
+            history = json.loads(SESSION_FILE.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            return []   # sessao corrompida: comeca limpa, sem quebrar o chat
+        return history if isinstance(history, list) else []
+
+    @staticmethod
+    def _ultimo_pedido(mensagens: list) -> str:
+        """Ultima mensagem de usuario salva: o assunto que reabre a conversa."""
+        for mensagem in reversed(mensagens):
+            if isinstance(mensagem, dict) and mensagem.get("role") == "user":
+                texto = mensagem.get("content")
+                if isinstance(texto, str) and texto.strip():
+                    return texto
+        return ""
+
+    def _load_session(self) -> None:
+        """Mantido por compatibilidade: hoje o historico entra no __init__."""
+        extra = self._ler_historico()
+        if extra:
+            self.messages.extend(extra)
+
+    def _system_message(self, pedido: str = "") -> dict:
         """Prompt do sistema no idioma atual (tambem e o que /lingua refaz).
 
         Guarda quais linhas de memoria entraram AQUI: o bloco que viaja com cada
         pedido (ver `_memorias_do_pedido`) nao repete o que ja esta no prompt.
         """
         skills = discover()
-        linhas_user = load_lines("user")
-        linhas_note = load_lines("note")
+        # Item 4: o bloco fixo nao e' mais so as mais recentes - sao 30 recentes
+        # mais ate 10 escolhidas pelo assunto do ultimo pedido, e o teto de
+        # caracteres solta primeiro a recente menos util.
+        linhas_user = load_lines("user", pedido=pedido or None)
+        linhas_note = load_lines("note", pedido=pedido or None)
         self._mem_no_prompt = set(linhas_user) | set(linhas_note)
         return {
             "role": "system",
@@ -407,6 +444,9 @@ class Agent:
         # entao uma preferencia antiga volta quando o assunto aparece.
         extras = [t("agent.now_line", quando=i18n.when_now())]
         lembretes = self._memorias_do_pedido(user_text)
+        # Guardadas: o conferidor usa as MESMAS memorias para descobrir regra de
+        # formato que a pessoa deu em outro dia ("sem tabela", "respostas curtas").
+        self._memorias_do_ultimo_turno = list(lembretes)
         if lembretes:
             extras.append(t("agent.mem_block", itens=" | ".join(lembretes)))
         # Guarda o pedido LITERAL do turno: a compactacao poe ele na frente do
@@ -415,6 +455,7 @@ class Agent:
         user_text = user_text + "\n\n" + "\n".join(extras)
         self.last_reasoning = []
         self.last_compressed = False
+        self.last_empty = False   # turno que acabou sem texto (ver _retry_sem_texto)
         self._compactacao_travada = False   # cada turno tenta compactar de novo
         self._aviso_teto_dado = False       # aviso de orcamento ao modelo (uma vez)
         self.stop_event.clear()
@@ -496,6 +537,16 @@ class Agent:
                 if (str(nova.get("content") or "").strip() or nova.get("tool_calls")
                         or nova.get("stopped")):
                     msg = nova
+                elif not self.stop_event.is_set():
+                    # A segunda tentativa tambem voltou sem texto: o turno NAO pode
+                    # devolver string vazia (quem consome o agente via harness sem
+                    # tela ficava sem nada) nem deixar mensagem de assistente VAZIA
+                    # no historico (o proximo turno herdaria o buraco). A tela tem
+                    # o proprio aviso (mais curto) e troca a frase por ele.
+                    self.last_empty = True
+                    self.last_streamed = False
+                    self._save_session()
+                    return t("agent.empty_final", thinking=i18n.cmd("thinking"))
             self.last_streamed = use_stream
             self._usage_note()
             self.messages.append(msg)
@@ -507,8 +558,11 @@ class Agent:
                 self.last_reasoning.append(str(msg["reasoning"]))
             tool_calls = msg.get("tool_calls")
             if not tool_calls:
+                # Sem ferramenta: a resposta ja esta na tela (streaming) ou vai sair
+                # agora - e o momento de conferir o formato (ver _conferir_formato).
+                conteudo = self._conferir_formato(msg.get("content", ""), use_stream)
                 self._save_session()
-                return msg.get("content", "")
+                return conteudo
             user_stopped = False
             prints: list[str] = []
             for tc in tool_calls:
@@ -626,8 +680,89 @@ class Agent:
                 and self.messages[indice_nota].get("role") == "user"
                 and self.messages[indice_nota].get("content") == note):
             del self.messages[indice_nota]
+        texto_final = self._conferir_formato(final.get("content", ""), use_stream)
         self._save_session()
-        return final.get("content", "")
+        return texto_final
+
+    # ----- conferidor de formato (item 8: "o TEO no controle") ----------------
+    def _regras_de_formato(self) -> list:
+        """Regras verificaveis do pedido LITERAL + das memorias que vieram com ele.
+
+        A memoria entra junto porque foi decisao do dono do projeto: preferencia
+        antiga ("sem tabela", "respostas curtas") passa a ser cobrada sozinha, sem
+        ninguem precisar repetir a ordem. Lista vazia = nada a conferir.
+        """
+        try:
+            return checker.regras_do_pedido(
+                str(getattr(self, "_pedido_do_turno", "") or ""),
+                list(getattr(self, "_memorias_do_ultimo_turno", []) or []))
+        except Exception:  # noqa: BLE001 - conferidor e apoio, nunca derruba o turno
+            return []
+
+    def _conferir_formato(self, texto: str, use_stream: bool) -> str:
+        """Confere o texto FINAL e conserta so o que quebrou (nada escondido).
+
+        Ordem: 1) conserto MECANICO em Python (markdown sobrando, item sem '- ',
+        tabela desalinhada); 2) se sobrou regra que exige reescrita, UMA chamada ao
+        modelo pedindo apenas a regra quebrada, mandando manter fatos e numeros.
+        O resultado e o que fica no historico, e o aviso do que foi tocado vai para
+        a tela (self.last_check).
+        """
+        self.last_check = None
+        texto = str(texto or "")
+        if not texto.strip() or not bool(self.cfg.get("format_checker", True)):
+            return texto
+        regras = self._regras_de_formato()
+        if not regras:
+            return texto
+        violacoes = checker.conferir(texto, regras, str(getattr(self, "_pedido_do_turno", "")))
+        nomes = ", ".join(sorted(v.regra.chave for v in violacoes))
+        if not violacoes:
+            self.last_check = {"regras": len(regras), "consertos": [], "violacoes": []}
+            return texto
+        texto_consertado, aplicados = checker.consertar_mecanico(texto, violacoes)
+        restantes = checker.conferir(
+            texto_consertado, [r for r in regras if r.tipo == checker.TIPO_MODELO],
+            str(getattr(self, "_pedido_do_turno", "")))
+        if restantes:
+            reescrito = self._reescrever_para(restantes)
+            if reescrito:
+                texto_consertado = reescrito
+                aplicados.append("reescrita")
+        nomes = ", ".join(sorted({v.regra.chave for v in violacoes}))
+        self.last_check = {"regras": len(regras), "consertos": aplicados,
+                           "violacoes": nomes}
+        if aplicados and not self.last_streamed:
+            # Conserto depois do texto pronto: o aviso na frente da resposta e o que
+            # impede a pessoa de ler uma versao diferente da que o modelo escreveu
+            # sem saber que algo foi mexido.
+            return t("check.aviso_modelo", regras=nomes) + "\n" + texto_consertado
+        return texto_consertado
+
+    def _reescrever_para(self, violacoes: list) -> str:
+        """UMA chamada extra, pedindo so a regra quebrada (sem ferramenta nova)."""
+        ordem = checker.ordem_de_conserto(violacoes)
+        if not ordem or self.stop_event.is_set():
+            return ""
+        self._note(t("agent.check_retry", regras=ordem))
+        pedido = {"role": "user", "content": t("check.ordem", regras=ordem)}
+        self.messages.append(pedido)
+        indice = len(self.messages) - 1
+        try:
+            resposta = self.llm.chat(self.messages, None)
+        except Exception:  # noqa: BLE001 - sem reescrita: fica o que ja estava certo
+            resposta = None
+        texto = str((resposta or {}).get("content") or "").strip()
+        # A ordem de conserto nao pertence a conversa: sai do historico (mesma ideia
+        # da nota de fechamento) e a versao consertada entra no lugar do texto antigo.
+        if indice < len(self.messages) and self.messages[indice] is pedido:
+            del self.messages[indice]
+        if not texto:
+            return ""
+        ultimo = self.messages[-1] if self.messages else None
+        if isinstance(ultimo, dict) and ultimo.get("role") == "assistant":
+            self.messages[-1] = {**ultimo, "content": texto}
+        return texto
 
     def _aviso_orcamento(self, usadas: int, teto: int) -> None:
         """Aviso ao MODELO em % do teto do turno (padrao copiado do Hermes).
@@ -868,20 +1003,80 @@ class Agent:
     FRACAO_DADOS = 0.25
     MAX_DADOS_CHARS = 40000
 
+    # Copias datadas de antes da compactacao que ficam em disco (alem do arquivo
+    # fixo que o prompt mostra ao modelo). Mais que isso seria lixo na pasta.
+    PRE_COMPACT_COPIAS = 3
+
     def _guardar_pre_compactacao(self) -> None:
         """Copia a conversa ANTES de resumir (uma vez por compactacao).
 
         O session.json e sobrescrito pela compactacao; sem esta copia o 'continue'
-        nao tinha de onde voltar e o modelo reconstruia de memoria.
+        nao tinha de onde voltar e o modelo reconstruia de memoria. Alem do arquivo
+        fixo (o caminho que o prompt cita), cada compactacao deixa uma copia com
+        carimbo de data: antes, a compactacao seguinte apagava a unica copia e o
+        dado coletado antes dela sumia para sempre. As mais velhas sao podadas.
         """
         try:
-            alvo = SESSION_FILE.with_name("session.pre-compact.json")
-            alvo.write_text(
-                json.dumps([self._sem_imagem(m) for m in self.messages[1:]],
-                           ensure_ascii=False),
-                encoding="utf-8")
+            corpo = json.dumps([self._sem_imagem(m) for m in self.messages[1:]],
+                               ensure_ascii=False)
+            SESSION_FILE.with_name("session.pre-compact.json").write_text(
+                corpo, encoding="utf-8")
+            stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S")
+            alvo = SESSION_FILE.with_name(f"session.pre-compact-{stamp}.json")
+            n = 2
+            while alvo.exists():          # duas compactacoes no mesmo segundo
+                alvo = SESSION_FILE.with_name(f"session.pre-compact-{stamp}-{n}.json")
+                n += 1
+            alvo.write_text(corpo, encoding="utf-8")
+            copias = sorted(SESSION_FILE.parent.glob("session.pre-compact-*.json"))
+            for velha in copias[:-max(1, self.PRE_COMPACT_COPIAS)]:
+                try:
+                    velha.unlink()
+                except OSError:
+                    pass
         except OSError:
             pass
+
+    @staticmethod
+    def _nomes_das_ferramentas(head: list) -> dict:
+        """{id_da_chamada: nome} - da assistant com tool_calls para a resposta tool."""
+        nomes: dict[str, str] = {}
+        for mensagem in head:
+            for chamada in (mensagem.get("tool_calls") or []):
+                if not isinstance(chamada, dict):
+                    continue
+                id_chamada = str(chamada.get("id") or "")
+                nome = str(((chamada.get("function") or {}).get("name")) or "")
+                if id_chamada and nome:
+                    nomes[id_chamada] = nome
+        return nomes
+
+    @staticmethod
+    def _recorte_de_dado(texto: str, limite: int) -> str:
+        """Recorte que NAO joga fora a linha onde esta o numero/medida (item 2).
+
+        O corte antigo mantinha cabeca e cauda: se a medida estava no meio, ela ia
+        embora junto com o resto. Aqui as linhas com numero+unidade tem prioridade
+        sobre as demais, e o texto que sobra segue a ordem original.
+        """
+        if len(texto) <= limite:
+            return texto
+        linhas = texto.splitlines()
+        importantes = [l for l in linhas if checker._MEDIDA_RX.search(l)]
+        escolhidas: list[str] = []
+        usados = 0
+        for linha in importantes:
+            if usados + len(linha) + 1 > max(200, limite // 3):
+                break
+            escolhidas.append(linha)
+            usados += len(linha) + 1
+        sobra = limite - usados - 2
+        cabeca = texto[: max(0, (sobra * 2) // 3)]
+        cauda = texto[-max(0, sobra // 3):]
+        saida = cabeca + "\n[...]\n" + cauda
+        if escolhidas:
+            saida += "\n" + t("agent.data_medidas") + "\n" + "\n".join(escolhidas)
+        return saida
 
     def _dados_verbatim(self, head: list) -> str:
         """Trechos LITERAIS dos resultados de ferramenta que saem da conversa.
@@ -912,12 +1107,15 @@ class Agent:
                 anteriores = pedaco[: min(teto, 20000)]
                 total += len(anteriores)
             break
+        nomes = self._nomes_das_ferramentas(head)
         for mensagem in reversed(head):
             if mensagem.get("role") != "tool":
                 continue
             texto = self._texto_de(mensagem).strip()
             if not texto:
                 continue
+            # Etiqueta da ferramenta (item 2): sem ela, o bloco de dados vira uma
+            # massa sem origem e o modelo nao sabe de onde veio cada numero.
             # Leitura repetida do MESMO arquivo (ou o mesmo comando rodado de novo)
             # entrava N vezes no bloco de dados: a mais recente basta, e o espaco
             # que sobra fica para resultados diferentes.
@@ -925,13 +1123,16 @@ class Agent:
             if impressao in vistos:
                 continue
             vistos.add(impressao)
-            pedaco = (texto if len(texto) <= 2000
-                      else texto[:1400] + "\n[...]\n" + texto[-600:])
-            if total + len(pedaco) > teto:
+            # Etiqueta da ferramenta (item 2): sem ela o bloco de dados vira uma
+            # massa sem origem e o modelo nao sabe de onde veio cada numero.
+            etiqueta = nomes.get(str(mensagem.get("tool_call_id") or ""), "")
+            rotulo = f"[{etiqueta}] " if etiqueta else ""
+            pedaco = self._recorte_de_dado(texto, 2000)
+            if total + len(rotulo) + len(pedaco) > teto:
                 cortados += 1
                 continue
-            partes.append(pedaco)
-            total += len(pedaco)
+            partes.append(rotulo + pedaco)
+            total += len(rotulo) + len(pedaco)
         if not partes and not anteriores:
             return ""
         partes.reverse()   # volta para a ordem em que foi coletado

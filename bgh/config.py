@@ -128,6 +128,14 @@ DEFAULTS = {
     # o modelo nao ser surpreendido pelo teto - e nao para encerrar antes da hora.
     # 0 ou 1 = desligado.
     "tool_warning_ratio": 0.8,
+    # Conferidor de formato (item 8): checar o texto FINAL em Python e consertar so
+    # o que quebrou (markdown sobrando, item sem '- ', tabela, frase demais, numero
+    # que sumiu). Desligue com /conferir desliga se voce quiser a resposta crua.
+    "format_checker": True,
+    # Porta de imagens (OpenAI-compativel por cima do ComfyUI). Vazio = padrao do
+    # modulo (http://127.0.0.1:8190/v1). A primeira geracao carrega o modelo na VRAM.
+    "imagens_url": "",
+    "imagens_timeout_s": 180,
     # Padroes aprovados com 'always' no prompt de comando perigoso
     # (texto exato ou glob estilo shell; igual ao command_allowlist do Hermes).
     "command_allowlist": [],

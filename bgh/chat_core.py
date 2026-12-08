@@ -1724,6 +1724,25 @@ class ChatCore:
                 save_config(self.cfg)
                 self.sink.line(t("cmd.aviso.on" if novo_n else "cmd.aviso.off"),
                                style="cyan")
+            elif what == "check":
+                # Conferidor de formato (item 8): sem argumento, cada /conferir inverte
+                # (mesma logica de /voz e /aviso - quem usa TEO digita pouco).
+                alvo_c = rest.lower()
+                if alvo_c in ("liga", "ligar", "on", "enable", "activar", "activa",
+                              "sim", "yes", "si"):
+                    novo_c = True
+                elif alvo_c in ("desliga", "desligar", "off", "parar", "disable",
+                                "desactivar", "desactiva", "apagar", "nao", "no"):
+                    novo_c = False
+                elif not rest:
+                    novo_c = not bool(self.cfg.get("format_checker", True))
+                else:
+                    self.sink.line(t("check.ja",
+                                     estado=t("check.desligado")), style="yellow")
+                    return "continue"
+                self.cfg["format_checker"] = novo_c
+                save_config(self.cfg)
+                self.sink.line(t("check.on" if novo_c else "check.off"), style="cyan")
             elif what == "find":
                 self._buscar_na_conversa(rest)
             elif what == "export":
@@ -2130,6 +2149,16 @@ class ChatCore:
             if answer == STOPPED_NOTE:
                 # Usuario mandou parar: confirmar em uma linha proprio visivel.
                 self.sink.line(STOPPED_NOTE, style="yellow")
+            elif getattr(self.agent, "last_empty", False):
+                # As DUAS tentativas voltaram sem texto. O agente devolve uma frase
+                # para quem usa o agente sem tela; aqui a tela mostra o seu aviso
+                # curto (e nao imprime a frase duas vezes).
+                if str(getattr(self.llm, "last_finish", "") or "") == "length":
+                    self.sink.line(t("turn.length_thinking",
+                                     thinking=i18n.cmd("thinking")), style="yellow")
+                else:
+                    self.sink.line(t("turn.empty", thinking=i18n.cmd("thinking")),
+                                   style="yellow")
             elif self.agent.last_streamed:
                 self.sink.line("")  # fecha a linha do texto que ja apareceu ao vivo
             else:
@@ -2145,7 +2174,23 @@ class ChatCore:
                 if self._tab_ligada:
                     texto_final = tabela.preparar(texto_final, self._largura_tela())
                 self.sink.line(texto_final)
-            if (not answer.strip() and answer != STOPPED_NOTE and not self.st["resposta"]):
+            conferido = getattr(self.agent, "last_check", None)
+            if isinstance(conferido, dict) and conferido.get("consertos"):
+                # O que foi mexido na resposta aparece em uma linha: a pessoa nunca
+                # le uma versao diferente da que o modelo escreveu sem saber.
+                nomes = ", ".join(sorted({c for c in conferido["consertos"]}))
+                o_que = []
+                if "reescrita" in conferido["consertos"]:
+                    o_que.append(t("check.reeixo"))
+                if any(c != "reescrita" for c in conferido["consertos"]):
+                    o_que.append(t("check.trocar"))
+                self.sink.line(t("check.consertado", o_que=" + ".join(o_que),
+                                 regras=conferido.get("violacoes", "")), style="yellow")
+            elif isinstance(conferido, dict) and conferido.get("regras"):
+                self.sink.line(t("check.nada", regras=conferido["regras"]), style="dim")
+            if getattr(self.agent, "last_empty", False):
+                pass   # 0.2.62: este caso ja ganhou aviso na cadeia de cima
+            elif (not answer.strip() and answer != STOPPED_NOTE and not self.st["resposta"]):
                 # Caso medido em maquina de cliente (Windows, streaming ligado): o
                 # modelo gastou todo o max_tokens pensando e voltou sem texto. O aviso
                 # antigo so valia para o modo SEM streaming, entao a tela ficava muda e

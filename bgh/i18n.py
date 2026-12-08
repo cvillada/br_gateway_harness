@@ -88,6 +88,8 @@ ALIASES = {
     "lang": ("lingua", "language", "idioma", "lang"),
     "voice": ("voz", "voice", "voz"),
     "notify": ("aviso", "avisos", "notify", "notificacao", "notificacion"),
+    # Conferidor de formato (item 8): checar o texto final e consertar o que quebrou.
+    "check": ("conferir", "check", "revisar", "conferidor"),
     # Buscar/exportar/erro/simples (0.2.52)
     "find": ("buscar", "find", "buscar", "procurar"),
     "export": ("exportar", "export", "exportar", "salvar"),
@@ -131,6 +133,7 @@ CMD = {
     "lang": ("/lingua", "/language", "/idioma"),
     "voice": ("/voz", "/voice", "/voz"),
     "notify": ("/aviso", "/notify", "/aviso"),
+    "check": ("/conferir", "/check", "/revisar"),
     "find": ("/buscar", "/find", "/buscar"),
     "export": ("/exportar", "/export", "/exportar"),
     "error": ("/erro", "/error", "/erro"),
@@ -390,6 +393,16 @@ HELP_SECTIONS = [
          "waiting for your answer; type it again to turn off",
          "bip y notificacion del sistema cuando el TEO termina un turno largo o "
          "queda esperando tu respuesta; escribirlo otra vez apaga"),
+        ("/conferir", "/check", "/revisar",
+         "liga ou desliga o conferidor de formato: eu checo em Python se a minha "
+         "resposta cumpriu as regras do seu pedido (sem tabela, respostas curtas, "
+         "cada item em linha propria) e conserto so o que quebrar",
+         "turns the format checker on or off: I verify in Python whether my answer "
+         "followed the rules of your request (no table, short answers, one item per "
+         "line) and fix only what broke",
+         "enciende o apaga el verificador de formato: reviso en Python si mi respuesta "
+         "cumplio las reglas de su pedido (sin tabla, respuestas cortas, un item por "
+         "linea) y corrijo solo lo que fallo"),
         ("/buscar <palavra>", "/find <word>", "/buscar <palabra>",
          "procura uma palavra na conversa e mostra os trechos (ela mesma, "
          "resumida pelo /exportar)",
@@ -1723,6 +1736,16 @@ AGENT = {
         "{lang} en no mas de 12 lineas usando solo lo que ya se recogio: lo que esta "
         "hecho, lo que falta y el proximo paso. No escribas documento final, no rellenes "
         "dato que no recogiste y no prometas accion futura.)"),
+    "agent.empty_final": (
+        "O modelo terminou duas vezes sem texto de resposta (gastou a saida pensando). "
+        "Mande a pergunta de novo; se repetir, use {thinking} low ou aumente max_tokens "
+        "em config.json.",
+        "The model finished twice without answer text (it spent the output thinking). "
+        "Send the question again; if it repeats, use {thinking} low or raise max_tokens "
+        "in config.json.",
+        "El modelo termino dos veces sin texto de respuesta (gasto la salida pensando). "
+        "Manda la pregunta otra vez; si se repite, usa {thinking} low o aumenta "
+        "max_tokens en config.json."),
     "agent.retry_empty": ("O modelo respondeu sem texto (gastou a saida pensando); "
                           "tentando de novo com menos pensamento...",
                           "The model answered without text (it spent the output "
@@ -1777,6 +1800,12 @@ AGENT = {
     "agent.data_header": ("DADOS COLETADOS ANTES DO RESUMO (trechos literais):",
                           "DATA COLLECTED BEFORE THE SUMMARY (verbatim excerpts):",
                           "DATOS RECOGIDOS ANTES DEL RESUMEN (trozos literales):"),
+    "agent.data_medidas": ("LINHAS COM NUMERO/MEDIDA (preservadas do corte):",
+                           "LINES WITH NUMBER/MEASURE (kept from the cut):",
+                           "LINEAS CON NUMERO/MEDIDA (conservadas del corte):"),
+    "agent.check_retry": ("Conferidor: a resposta violou {regras}; refaco so essa parte.",
+                          "Checker: the answer broke {regras}; I redo only that part.",
+                          "Verificador: la respuesta violo {regras}; rehago solo esa parte."),
     "agent.data_cut": ("(+{n} resultado(s) de ferramenta nao couberam por tamanho)",
                        "(+{n} tool result(s) did not fit for size)",
                        "(+{n} resultado(s) de herramienta no cupieron por tamano)"),
@@ -2681,9 +2710,49 @@ TOOLS = {
     "tool.crash": ("ERRO na ferramenta {name} ({tipo}): {erro}",
                    "ERROR in tool {name} ({tipo}): {erro}",
                    "ERROR en la herramienta {name} ({tipo}): {erro}"),
+    "tool.truncated_saved": (
+        "\n...[cortado: {n} chars no total. O texto INTEIRO esta em {caminho} "
+        "(leia com read_file offset/limit para ver a parte do meio)...\n",
+        "\n...[truncated: {n} chars total. The FULL text is at {caminho} "
+        "(read it with read_file offset/limit to see the missing middle)...\n",
+        "\n...[cortado: {n} chars en total. El texto ENTERO esta en {caminho} "
+        "(lealo con read_file offset/limit para ver la parte del medio)...\n"),
     "tool.truncated": ("\n...[cortado, {n} chars no total]...\n",
                        "\n...[truncated, {n} chars total]...\n",
                        "\n...[cortado, {n} chars en total]...\n"),
+    "img.bad_prompt": ("ERRO: descreva o que desenhar (frase clara, com mais de 3 letras).",
+                       "ERROR: describe what to draw (a clear phrase, more than 3 letters).",
+                       "ERROR: describe que dibujar (frase clara, mas de 3 letras)."),
+    "img.no_server": ("A porta de imagens nao respondeu ({url}): {erro}. Suba o servidor de "
+                      "imagem (ComfyUI + openai_images_comfy.py) ou aponte outro endereco em "
+                      "imagens_url. Nao invente imagem: diga que ela nao foi gerada.",
+                      "The image port did not answer ({url}): {erro}. Start the image server "
+                      "(ComfyUI + openai_images_comfy.py) or point another address in "
+                      "imagens_url. Do not invent an image: say it was not generated.",
+                      "El puerto de imagenes no respondio ({url}): {erro}. Suba el servidor de "
+                      "imagenes (ComfyUI + openai_images_comfy.py) o indique otra direccion en "
+                      "imagens_url. No invente una imagen: diga que no se genero."),
+    "img.server_error": ("o servidor de imagens devolveu {status}: {corpo}",
+                         "the image server returned {status}: {corpo}",
+                         "el servidor de imagenes devolvio {status}: {corpo}"),
+    "img.no_image": ("o servidor de imagens nao devolveu b64_json (a geracao falhou)",
+                     "the image server did not return b64_json (generation failed)",
+                     "el servidor de imagenes no devolvio b64_json (la generacion fallo)"),
+    "img.size_err": ("o PNG veio com tamanho suspeito ({n} bytes): nao salvei",
+                     "the PNG came with a suspicious size ({n} bytes): not saved",
+                     "el PNG vino con tamano sospechoso ({n} bytes): no lo guarde"),
+    "img.falhou": ("nao consegui gerar a imagem: {erro}",
+                   "could not generate the image: {erro}",
+                   "no pude generar la imagen: {erro}"),
+    "img.rascunho_aviso": (" (rascunho: /limpar apaga; para a pessoa guardar, use destino entrega)",
+                           " (draft: /limpar deletes it; to keep it for the person, use destino entrega)",
+                           " (borrador: /limpar lo borra; para que la persona lo guarde, use destino entrega)"),
+    "img.saved": ("OK: imagem gerada em {caminho} ({tamanho}, {bytes} bytes){aviso}. "
+                  "Mostre o caminho completo para a pessoa.",
+                  "OK: image generated at {caminho} ({tamanho}, {bytes} bytes){aviso}. "
+                  "Show the full path to the person.",
+                  "OK: imagen generada en {caminho} ({tamanho}, {bytes} bytes){aviso}. "
+                  "Muestre la direccion completa a la persona."),
 }
 
 # ---------------------------------------------------------------------------
@@ -3138,9 +3207,62 @@ APP = {
                    "aparecio en el terminal (aquella con el codigo despues de ?t=)."),
 }
 
+CHECK = {
+    "check.on": ("Conferidor de formato ligado: as regras do seu pedido sao checadas em "
+                 "Python e o que quebrar e consertado na hora.",
+                 "Format checker on: the rules of your request are checked in Python and "
+                 "whatever breaks is fixed right away.",
+                 "Verificador de formato encendido: las reglas de su pedido se revisan en "
+                 "Python y lo que falla se corrige en el momento."),
+    "check.off": ("Conferidor de formato desligado: a resposta sai exatamente como o modelo escreveu.",
+                  "Format checker off: the answer comes out exactly as the model wrote it.",
+                  "Verificador de formato apagado: la respuesta sale tal como la escribio el modelo."),
+    "check.ja": ("O conferidor ja estava {estado} (mude com /conferir liga ou /conferir desliga).",
+                 "The checker was already {estado} (change it with /conferir liga or /conferir desliga).",
+                 "El verificador ya estaba {estado} (cambielo con /conferir liga o /conferir desliga)."),
+    "check.ligado": ("ligado", "on", "encendido"),
+    "check.desligado": ("desligado", "off", "apagado"),
+    "check.nada": ("Conferido: nada fora das regras ({regras}).",
+                   "Checked: nothing outside the rules ({regras}).",
+                   "Revisado: nada fuera de las reglas ({regras})."),
+    "check.consertado": ("Conferido: consertei {o_que} ({regras}).",
+                         "Checked: I fixed {o_que} ({regras}).",
+                         "Revisado: corregi {o_que} ({regras})."),
+    "check.reescrito": ("Conferido: refiz a resposta so na parte que quebrava ({regras}).",
+                        "Checked: I redid only the part that broke ({regras}).",
+                        "Revisado: rehice solo la parte que fallaba ({regras})."),
+    "check.trocar": ("Conserto mecanico aplicado", "mechanical fix applied",
+                     "correccion mecanica aplicada"),
+    "check.reeixo": ("reescrita pelo modelo", "rewritten by the model", "reescrito por el modelo"),
+    "check.regra.max_frases": ("excesso de frases", "too many sentences", "exceso de frases"),
+    "check.regra.frases_curtas": ("resposta longa demais", "answer too long", "respuesta demasiado larga"),
+    "check.regra.sem_negrito": ("simbolos de markdown sobrando", "leftover markdown symbols",
+                                "simbolos de markdown sobrantes"),
+    "check.regra.itens_em_linha": ("itens sem '- ' na frente", "items without '- ' in front",
+                                   "items sin '- ' al frente"),
+    "check.regra.com_tabela": ("tabela mal formada", "badly built table", "tabla mal formada"),
+    "check.regra.sem_tabela": ("tabela onde foi pedido texto puro", "table where plain text was asked",
+                               "tabla donde se pidio texto puro"),
+    "check.regra.numeros_preservados": ("numeros que sumiram da resposta",
+                                        "numbers missing from the answer",
+                                        "numeros que desaparecieron de la respuesta"),
+    "check.regra.caminho_citado": ("falta o caminho do arquivo", "the file path is missing",
+                                   "falta la direccion del archivo"),
+    "check.ordem": ("A sua resposta nao cumpriu estas regras de formato: {regras}. "
+                    "Reescreva a MESMA resposta mantendo todos os fatos, numeros e medidas, "
+                    "sem chamar ferramenta e sem acrescentar nada novo.",
+                    "Your answer did not follow these format rules: {regras}. Rewrite the SAME "
+                    "answer keeping every fact, number and measure, without calling a tool and "
+                    "without adding anything new.",
+                    "Su respuesta no cumplieron estas reglas de formato: {regras}. Reescriba la "
+                    "MESMA respuesta manteniendo todos los hechos, numeros y medidas, sin llamar "
+                    "herramienta y sin agregar nada nuevo."),
+    "check.aviso_modelo": ("[conferidor] {regras}", "[checker] {regras}", "[verificador] {regras}"),
+}
+
 TEXTS: dict[str, tuple[str, str, str]] = {}
 for _bloco in (COMMON, HELP_HEADERS, CHAT, AGENT, GATE, TUI, PALCO, LLM, SETUP, CLI, TOOLS,
-               UPDATER, FILES, MEMORY, APP):
+               UPDATER, FILES, MEMORY, APP, CHECK):
     TEXTS.update(_bloco)
 
 

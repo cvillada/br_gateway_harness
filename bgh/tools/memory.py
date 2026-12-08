@@ -165,24 +165,29 @@ def _consulta_prefixos(texto: str) -> str:
 
 
 def _buscar(query: str, limite: int = 20) -> list[tuple[str, str]]:
-    """[(alvo, texto)] por assunto, do mais parecido para o menos.
+    """[(alvo, texto)] por assunto, do mais parecido para o menos."""
+    return [(alvo, texto) for alvo, texto, _score in _buscar_ranked(query, limite)]
 
-    FTS5+bm25 quando existe; LIKE (mais recente primeiro) quando nao existe ou a
-    consulta nao faz sentido para o FTS. Sem nenhum resultado exato, tenta uma
-    vez com prefixo de 4 letras (recall), antes de desistir.
+
+def _buscar_ranked(query: str, limite: int = 20) -> list[tuple[str, str, float]]:
+    """[(alvo, texto, score)] - score e' o bm25 (negativo; quanto menor, melhor).
+
+    A BUSCA continua larga (OR de todas as palavras uteis): foi decisao do dono do
+    projeto para preferencia antiga nao se perder. O aperto acontece depois, na
+    SELECAO (ver `relevant`). Sem FTS5 o score fica 0 e a ordem e' por data.
     """
     with _connect() as conn:
         consulta = _consulta_fts(query) or _consulta_fts(f'"{query}"')
         if _FTS["ok"] and consulta:
             try:
                 rows = conn.execute(
-                    "SELECT m.target, m.text FROM memories_fts "
+                    "SELECT m.target, m.text, bm25(memories_fts) FROM memories_fts "
                     "JOIN memories m ON m.id = memories_fts.rowid "
                     "WHERE memories_fts MATCH ? ORDER BY bm25(memories_fts) LIMIT ?",
                     (consulta, limite),
                 ).fetchall()
                 if rows:
-                    return [(str(alvo), str(txt)) for alvo, txt in rows]
+                    return [(str(alvo), str(txt), float(score)) for alvo, txt, score in rows]
             except sqlite3.Error:
                 pass   # consulta estranha: cai no LIKE (nunca fica sem busca)
         rows = conn.execute(
@@ -191,20 +196,21 @@ def _buscar(query: str, limite: int = 20) -> list[tuple[str, str]]:
             (f"%{query}%", limite),
         ).fetchall()
         if rows:
-            return [(str(alvo), str(txt)) for alvo, txt in rows]
+            # Sem bm25: score 0 para todos (a ordem ja e' da mais recente para atras).
+            return [(str(alvo), str(txt), 0.0) for alvo, txt in rows]
         # Ultimo recurso: prefixo (imprimir -> impressora).
         frouxa = _consulta_prefixos(query)
         if _FTS["ok"] and frouxa:
             try:
                 rows = conn.execute(
-                    "SELECT m.target, m.text FROM memories_fts "
+                    "SELECT m.target, m.text, bm25(memories_fts) FROM memories_fts "
                     "JOIN memories m ON m.id = memories_fts.rowid "
                     "WHERE memories_fts MATCH ? ORDER BY bm25(memories_fts) LIMIT ?",
                     (frouxa, limite),
                 ).fetchall()
             except sqlite3.Error:
                 rows = []
-            return [(str(alvo), str(txt)) for alvo, txt in rows]
+            return [(str(alvo), str(txt), float(score)) for alvo, txt, score in rows]
         return []
 
 
@@ -238,6 +244,60 @@ def search(query: str) -> str:
     return "\n".join(f"[{alvo}] {txt}" for alvo, txt in achados)
 
 
+def _palavras_uteis(texto: str) -> list[str]:
+    """Palavras do pedido que servem para comparar (mesmas regras da consulta FTS)."""
+    saida: list[str] = []
+    for bruta in re.findall(r"[0-9a-zA-Z]{4,}", str(texto).lower()):
+        if bruta in _PARADAS or bruta in saida:
+            continue
+        saida.append(bruta)
+        if len(saida) >= 8:
+            break
+    return saida
+
+
+def _casas(texto: str, palavras: list[str]) -> int:
+    """Quantas palavras DIFERENTES do pedido aparecem na memoria (1 = casa fraca)."""
+    achadas = 0
+    for palavra in palavras:
+        if re.search(r"\b" + palavra, texto.lower()):
+            achadas += 1
+    return achadas
+
+
+def relevante_ranked(query: str, limite: int = 5, max_chars: int = 600,
+                     ja_no_prompt: set | None = None) -> list[tuple[str, str, int, float]]:
+    """Candidatos escolhidos: [(alvo, texto, casas, score)], do melhor para o pior.
+
+    O aperto (item 3, sugestao aceita pelo dono do projeto):
+    - a busca continua larga (recall: preferencia antiga nao se perde);
+    - entram as que casam 2 ou mais palavras DIFERENTES do pedido;
+    - se nenhuma casar 2, ficam as 2 melhores por score (nunca volta a zero quando
+      a busca achou alguma coisa);
+    - target=user pesa mais que target=note (preferencia da pessoa vale mais que
+      nota da maquina) - reordenado em Python, sem mexer no schema do FTS.
+    """
+    if not str(query or "").strip():
+        return []
+    try:
+        candidatos = _buscar_ranked(query, limite=max(limite * 4, 20))
+    except sqlite3.Error:
+        return []
+    repetidas = ja_no_prompt or set()
+    palavras = _palavras_uteis(query)
+    fortes: list[list] = []
+    fracas: list[list] = []
+    for alvo, texto, score in candidatos:
+        if texto in repetidas:
+            continue
+        casas = _casas(texto, palavras) if palavras else 1
+        (fortes if casas >= 2 else fracas).append([alvo, texto, casas, float(score)])
+    escolhidas = fortes if fortes else fracas[:2]
+    # Peso do alvo (user primeiro) e, dentro do alvo, o ranking do bm25.
+    escolhidas.sort(key=lambda item: (0 if item[0] == "user" else 1, item[3], -item[2]))
+    return [(alvo, texto, casas, score) for alvo, texto, casas, score in escolhidas[:limite]]
+
+
 def relevant(query: str, limite: int = 5, max_chars: int = 600,
              ja_no_prompt: set | None = None) -> list[str]:
     """Memorias que COMBINAM com o pedido atual, para irem junto da mensagem.
@@ -247,24 +307,16 @@ def relevant(query: str, limite: int = 5, max_chars: int = 600,
     Aqui a busca e' por assunto e com ranking - e sem repetir o que a pessoa ja
     recebe no prompt (ja_no_prompt).
     """
-    if not str(query or "").strip():
-        return []
-    try:
-        achados = _buscar(query, limite=max(limite * 3, limite))
-    except sqlite3.Error:
-        return []
-    repetidas = ja_no_prompt or set()
     saida: list[str] = []
     total = 0
-    for _alvo, texto in achados:
-        if texto in repetidas or texto in saida:
+    for _alvo, texto, _casas, _score in relevante_ranked(
+            query, limite=limite, max_chars=max_chars, ja_no_prompt=ja_no_prompt):
+        if texto in saida:
             continue
         if total + len(texto) > max_chars:
-            break
+            continue   # nao interrompe: tenta a proxima, que pode caber
         saida.append(texto)
         total += len(texto)
-        if len(saida) >= limite:
-            break
     return saida
 
 
@@ -313,24 +365,51 @@ def list_recent(limit: int = 30) -> str:
     return "\n".join(f"- [{alvo}] {txt}" for alvo, txt in rows)
 
 
-def load_lines(target: str, limit: int = 40, max_chars: int = 2500) -> list[str]:
-    """Linhas para injetar no system prompt (mais recentes primeiro, ate o teto)."""
+RECENTES_PADRAO = 30     # linhas mais recentes no prompt fixo
+RELEVANTES_PADRAO = 10   # linhas escolhidas pelo assunto do pedido (item 4)
+PESO_USER = 2            # target=user tem teto de chars dobrado (preferencia nao e cortada)
+
+
+def load_lines(target: str, limit: int = 40, max_chars: int = 2500,
+               pedido: str | None = None) -> list[str]:
+    """Linhas para injetar no system prompt: recentes + relevantes ao pedido.
+
+    Antes entravam SO as 40 mais recentes: preferencia antiga saia por data, mesmo
+    sendo a mais importante. Agora o bloco e' 30 recentes + ate 10 escolhidas pelo
+    assunto do pedido (mesma selecao de `relevante_ranked`), e o teto de caracteres
+    solta primeiro a linha RECENTE MENOS UTIL - a relevante ao pedido fica.
+
+    target=user tem teto dobrado (PESO_USER): preferencia da pessoa nao e cortada
+    por tamanho; se ainda assim nao couber, caem as mais antigas.
+    """
+    alvo = target if target in ("user", "note") else "note"
+    n_recentes = min(RECENTES_PADRAO, max(1, int(limit)))
+    n_relevantes = max(0, min(RELEVANTES_PADRAO, int(limit) - n_recentes))
+    teto = int(max_chars) * (PESO_USER if alvo == "user" else 1)
     try:
         with _connect() as conn:
             rows = conn.execute(
                 "SELECT text FROM memories WHERE target = ? ORDER BY id DESC LIMIT ?",
-                (target, limit),
+                (alvo, n_recentes),
             ).fetchall()
     except sqlite3.Error:
         return []
-    out: list[str] = []
-    total = 0
-    for (text,) in rows:
-        if total + len(text) > max_chars:
-            break
-        out.append(text)
-        total += len(text)
-    return out
+    recentes = [str(t) for (t,) in rows]
+    extras: list[str] = []
+    if pedido and n_relevantes:
+        try:
+            ranqueadas = relevante_ranked(pedido, limite=n_relevantes,
+                                          max_chars=teto, ja_no_prompt=set(recentes))
+        except Exception:  # noqa: BLE001 - bloco extra nunca derruba a abertura
+            ranqueadas = []
+        extras = [texto for _alvo, texto, _c, _s in ranqueadas][:n_relevantes]
+
+    total = sum(len(x) + 1 for x in recentes + extras)
+    while recentes and total > teto:      # solta a recente mais antiga (fim da lista)
+        total -= len(recentes.pop()) + 1
+    while extras and total > teto:        # so depois e que caem as extras
+        total -= len(extras.pop()) + 1
+    return recentes + extras
 
 
 def run(args: dict, ctx) -> str:

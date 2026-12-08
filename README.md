@@ -366,6 +366,9 @@ quer usar:
   (quando faz sentido)  [4] Nao / cancelar` - Enter sozinho ou numero errado = NAO.
 - "Sempre" vira regra permanente em `command_allowlist` no config.json; revise com
   `bgh approvals` (ou `bgh approvals remove <n>` / `bgh approvals clear`).
+- Codigo Python que apaga arquivo e lido pela ARVORE do programa (AST), nao por texto:
+  chamada esquisita de remove/unlink/rmtree e import com alias pedem licenca; `l.remove(2)`
+  de LISTA nao pede (nao e apagar arquivo).
 - Piso duro que nenhuma aprovacao cruza: rm -rf /, fork bomb, dd em disco fisico.
 - Escrita em caminho sensivel (/etc, ~/.ssh, .env) pede aprovacao.
 - Um comando que toca varias regras perigosas pede licenca UMA UNICA VEZ,
@@ -397,12 +400,40 @@ quer usar:
   como ele gosta de resposta; target=note guarda fatos da maquina. Tudo volta
   para o system prompt das proximas conversas.
 - A memoria e' buscada por ASSUNTO (indice FTS5 do SQLite, com busca simples quando a
-  build nao tem): o que combina com o pedido viaja junto da mensagem, entao uma
-  preferencia antiga volta quando o assunto aparece. Pedido permanente ("meu nome e...",
-  "prefiro...", "de agora em diante...") fica gravado mesmo se o modelo esquecer.
+  build nao tem): a busca e' LARGA de proposito (preferencia antiga nao se perde), mas o
+  bloco que viaja com cada pedido e' escolhido pelo numero de palavras em comum e pelo
+  ranking do SQLite (bm25); preferencia do usuario pesa mais que nota da maquina.
+- No prompt fixo de abertura entram 30 memorias recentes + ate 10 escolhidas pelo ultimo
+  pedido - preferencia antiga volta pelo assunto, nao por data.
+- Pedido permanente ("meu nome e...", "prefiro...", "de agora em diante...") fica
+  gravado mesmo se o modelo esquecer.
 - `skill` (SKILL.md em ~/.bgh/skills): ao descobrir um procedimento que
   funcionou, o TEO cria/atualiza a skill dela. Skills de fabrica em
   `skills/` do repo sao copiadas no setup e servem de base.
+
+## Conferidor de formato (o TEO no controle)
+
+As regras de formato que a pessoa da (sem negrito, item em linha propria, maximo de
+frases, resposta curta, com ou sem tabela, numeros concretos, caminho citado) sao
+checadas em PYTHON no texto final - nao depende o modelo obedecer.
+
+- O que tem conserto mecanico (asterisco sobrando, bullet virando '- ', tabela sem
+  linha de separacao, coluna desalinhada) e consertado na hora, sem reescrever conteudo.
+- O que exige reescrita (frase demais, tabela proibida, numero que sumiu) vira UMA
+  chamada extra pedindo SO a regra quebrada - com o teto e os numeros que sumiram.
+- A tela avisa o que foi consertado. O historico guarda a versao concertada (a ordem
+  de conserto nao entra na conversa).
+- Liga/desliga: `/conferir` (tambem `/check`, `/revisar`). No config: `format_checker`.
+
+## Imagem gerada na maquina
+
+- Ferramenta `gerar_imagem(prompt, tamanho, destino)` fala com o servidor de imagens
+  (`imagens_url` no config; padrao http://127.0.0.1:8190/v1).
+- destino='entrega' salva em `~/Documentos/imagens` com nome `2026-12-08-assunto.png`
+  (o arquivo fica para a pessoa pegar; nada e apagado de la).
+- destino='rascunho' salva em `~/.bgh/scratch/imagens` (o `/limpar` alcanca).
+- A resposta devolve o CAMINHO ABSOLUTO do PNG. Sem servidor no ar, o TEO diz o que
+  subir e nao inventa imagem.
 
 ## Layout
 
@@ -418,7 +449,9 @@ bgh/                pacote do agente
   prompts.py        system prompt por idioma (identidade + memoria + skills)
   palco.py          trilha do pedido desenhada enquanto o TEO trabalha
   assets/           o icone do gato (png/ico/svg) usado pelo atalho do desktop
-  tools/            run_command (interrumpivel), run_python, read/write/search, web, memory, skill, documento, lembrete
+  checker.py        conferidor de formato (regras do pedido checadas em Python)
+  tools/            run_command (interrumpivel), run_python, read/write/search, web, memory, skill,
+                    documento, lembrete, gerar_imagem
   skills_default/   skills de fabrica (copiadas para ~/.bgh/skills no setup)
 tests/test_smoke.py testes offline (sem modelo)
 pyproject.toml      empacotamento (wheel)

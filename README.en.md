@@ -375,6 +375,9 @@ Whoever opens TEO - from the desktop icon or typing `bgh` - chooses how to use i
   NO.
 - "Always" becomes a permanent rule in `command_allowlist` in config.json; review it
   with `bgh approvals` (or `bgh approvals remove <n>` / `bgh approvals clear`).
+- Python code that deletes a file is read from the program SYNTAX TREE (AST), not from
+  the text: odd ways of calling remove/unlink/rmtree and aliased imports ask permission;
+  `l.remove(2)` on a LIST does not (it is not deleting a file).
 - Hard floor no approval can cross: rm -rf /, fork bomb, dd onto a physical disk.
 - Writing to a sensitive path (/etc, ~/.ssh, .env) asks for permission.
 - A command that touches several dangerous rules asks for permission ONCE, listing
@@ -405,12 +408,41 @@ Whoever opens TEO - from the desktop icon or typing `bgh` - chooses how to use i
   they like answers; target=note keeps machine facts. Everything comes back into the
   system prompt of the next conversations.
 - Memory is looked up by SUBJECT (SQLite FTS5 index, with a plain search when the build
-  lacks it): what matches the request travels with the message, so an old preference
-  comes back when the subject shows up. A permanent request ("my name is...", "I
-  prefer...", "from now on...") is saved even if the model forgets.
+  lacks it): the SEARCH is deliberately WIDE (an old preference is never lost), but the
+  block that travels with each request is chosen by how many words it shares and by the
+  SQLite ranking (bm25); a user preference weighs more than a machine note.
+- The fixed opening prompt takes 30 recent memories + up to 10 chosen by the last request
+  - an old preference comes back by subject, not by date.
+- A permanent request ("my name is...", "I prefer...", "from now on...") is saved even
+  if the model forgets.
 - `skill` (SKILL.md in ~/.bgh/skills): when it finds a procedure that worked, TEO
   creates/updates its skill. Factory skills in the repo's `skills/` are copied at
   setup and serve as a base.
+
+## Format checker (TEO in control)
+
+The format rules the person gives (no bold, one item per line, a maximum number of
+sentences, short answer, with or without a table, concrete numbers, the file path) are
+checked in PYTHON on the final text - it does not depend on the model obeying.
+
+- What has a mechanical fix (leftover asterisk, bullet becoming '- ', a table without a
+  separator row, misaligned columns) is fixed on the spot, without rewriting content.
+- What needs rewriting (too many sentences, a forbidden table, a number that vanished)
+  becomes ONE extra call asking ONLY for the broken rule - with the cap and the numbers
+  that went missing.
+- The screen reports what was fixed. The history keeps the repaired version (the repair
+  order never enters the conversation).
+- On/off: `/conferir` (also `/check`, `/revisar`). In config: `format_checker`.
+
+## Images generated on the machine
+
+- The tool `gerar_imagem(prompt, tamanho, destino)` talks to the image server
+  (`imagens_url` in config; default http://127.0.0.1:8190/v1).
+- destino='entrega' saves into `~/Documentos/imagens` named `2026-12-08-subject.png`
+  (the file stays there for the person to take; nothing is deleted from it).
+- destino='rascunho' saves into `~/.bgh/scratch/imagens` (covered by `/limpar`).
+- The answer returns the ABSOLUTE PATH of the PNG. With no server up, TEO says what to
+  start and does not invent an image.
 
 ## Layout
 
@@ -426,7 +458,9 @@ bgh/                agent package
   prompts.py        system prompt per language (identity + memory + skills)
   palco.py          request trail drawn while TEO works
   assets/           the cat icon (png/ico/svg) used by the desktop shortcut
-  tools/            run_command (interruptible), run_python, read/write/search, web, memory, skill, document, reminder
+  checker.py        format checker (the request's rules verified in Python)
+  tools/            run_command (interruptible), run_python, read/write/search, web, memory,
+                    skill, document, reminder, gerar_imagem
   skills_default/   factory skills (copied to ~/.bgh/skills at setup)
 tests/test_smoke.py offline tests (no model)
 pyproject.toml      packaging (wheel)
