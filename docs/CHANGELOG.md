@@ -1,3 +1,10 @@
+## 0.2.68
+
+Skill de fabrica nova: landing-page-design-senior (receitas visuais aprendidas com a
+comparacao da landing do Claudinei - paleta com personalidade, textura kraft, marquee
+infinito, selo giratorio). Entra no pacote via skills_default/**/* e vem de fabrica em
+qualquer instalacao. Bump de versao; sem outra mudanca de codigo.
+
 ## 0.2.67
 
 Busca web hibrida: quando o DuckDuckGo falha (medido 09/12 nesta rede: dominio resolve
