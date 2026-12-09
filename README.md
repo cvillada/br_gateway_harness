@@ -408,8 +408,35 @@ quer usar:
 - Pedido permanente ("meu nome e...", "prefiro...", "de agora em diante...") fica
   gravado mesmo se o modelo esquecer.
 - `skill` (SKILL.md em ~/.bgh/skills): ao descobrir um procedimento que
-  funcionou, o TEO cria/atualiza a skill dela. Skills de fabrica em
-  `skills/` do repo sao copiadas no setup e servem de base.
+  funcionou, o TEO cria/atualiza a skill dela. Skills de fabrica ficam em
+  `bgh/skills_default/` no repo: viajam dentro do wheel e do binario, e viram a
+  base de toda instalacao (o TEO da maquina ainda pode criar as suas por cima).
+
+### Skills de fabrica (19) - o que cada uma cobre
+
+| grupo | skills |
+|---|---|
+| Reparos da maquina | audio, wifi, impressora, hardware-troubleshooting, software-troubleshooting, videochamada-e-camera |
+| Arquivos e documentos | arquivos-e-fotos, document-writing, instalar-app-com-seguranca |
+| Trabalho com codigo | dev, dev-web, tdd, python-best-practices, spec, landing-page-design-senior |
+| Pessoas e comunicacao | email-e-whatsapp, escola-e-tarefa, golpe-e-seguranca |
+| Informacao | internet-research |
+
+Cada SKILL.md comeca com cabecalho (frontmatter) com `name:` igual ao nome da
+pasta e `description:` de ate 110 caracteres. A descricao e o gatilho: e ela que
+aparece no indice do system prompt e faz o modelo chamar `action=load` antes do
+assunto. Passar de 110 caracteres faz o indice cortar a frase no meio (o
+modelo perde o gatilho); ficar sem frontmatter deixa a skill invisivel. As duas
+coisas sao cobradas por teste em `tests/test_smoke.py`, que percorre todas as
+skills do repo.
+
+Escrever uma skill nova do zero: criar a pasta com o mesmo nome do `name:`,
+cabecalho de tres linhas, secoes comecando por "medir antes de opinar" quando for
+diagnostico, e terminar com "Freios permanentes" (o que o TEO nao faz sozinho ou
+so com licenca). Skill de fabrica serve os dois publicos do Motor: para quem e de
+TI, comando cru com flags e o numero medido; para idoso e crianca, uma acao por
+vez, palavra concreta e nenhuma sigla sem explicao. O criterio para escolher sem
+perguntar esta nas proprias skills de diagnostico.
 
 ## Conferidor de formato (o TEO no controle)
 
@@ -484,8 +511,14 @@ Estado do usuario fica todo em `~/.bgh/` (config.json 600, memory.db, skills/, s
 ## Testes
 
 ```bash
-.venv/bin/python tests/test_smoke.py
+.venv/bin/python tests/test_smoke.py   # 1066 verificacoes offline (FakeLLM, sem rede)
+.venv/bin/python tests/test_app.py     # tela do navegador (socket/loopback)
+.venv/bin/python tests/test_rapido.py  # checagens de abertura em 0.3s
 ```
+
+A suite percorre todas as `SKILL.md` de fabrica e exige o contrato (frontmatter,
+nome igual a pasta, descricao ate 110 caracteres, corpo com conteudo): skill mal
+formada nao passa despercebida nem sai no pacote.
 
 ## Distribuir sem clone de repo
 

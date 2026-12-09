@@ -172,6 +172,22 @@ for _md in _bundled:
     ok(f"fabrica {_md.parent.name}: descricao cabe no indice ({len(_ds)})", len(_ds) <= 110)
     ok(f"fabrica {_md.parent.name}: corpo com conteudo", len(_txt) > 400)
 
+# O README (pt) lista as skills de fabrica numa tabela: conferir que a lista
+# bate com as pastas do repo, para a documentacao nao envelhecer sozinha.
+_readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+_tabela = _readme.split("### Skills de fabrica", 1)[1].split("Cada SKILL.md", 1)[0]
+_listadas = set()
+for _ln in _tabela.splitlines():
+    _ln = _ln.strip()
+    if not _ln.startswith("|") or set(_ln) <= {"|", "-", " "}:
+        continue
+    _celulas = [c.strip() for c in _ln.strip("|").split("|")]
+    if len(_celulas) < 2 or _celulas[0].lower() == "grupo":
+        continue
+    _listadas.update(c.strip() for c in _celulas[1].split(",") if c.strip())
+_em_disco = {p2.parent.name for p2 in BUNDLED_SKILLS_DIR.glob("*/SKILL.md")}
+ok("README lista exatamente as skills do repo", _listadas == _em_disco)
+
 
 # ---------- web parser (offline com html ensaiado) -----------------------------
 from bgh.tools.websearch import _real_url, parse_lite, parse_html_page

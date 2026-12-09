@@ -11,7 +11,14 @@ mantem o mesmo metodo (medir, provar, um passo por vez) e muda so a linguagem - 
 e numero para quem e de TI, uma acao por vez e palavra concreta para idoso/crianca, com o
 criterio de decidir qual publico sem perguntar.
 Teste anti-regressao em tests/test_smoke.py: percorre todas as SKILL.md de fabrica e exige
-frontmatter, nome igual a pasta, descricao presente e <= 110 chars. Total: 1066 verdes.
+frontmatter, nome igual a pasta, descricao presente e <= 110 chars. Total: 1067 verdes.
+Documentacao: README.md, README.es.md e README.en.md ganharam a tabela das 19 skills de
+fabrica e o contrato de uma SKILL.md (frontmatter + descricao ate 110 chars, com o motivo:
+o index_lines corta a descricao nesse tamanho). Corrigido nos tres idiomas: diziam que as
+skills de fabrica ficavam em `skills/` do repo, quando o caminho real e `bgh/skills_default/`.
+docs/ARQUITETURA.md ganhou o contrato e a prioridade usuario > fabrica no discover().
+Teste novo confere que a tabela do README bate com as pastas do repo (a doc nao envelhece
+sozinha). Total: 1067 verdes.
 
 ## 0.2.68
 

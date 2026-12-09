@@ -416,8 +416,26 @@ Whoever opens TEO - from the desktop icon or typing `bgh` - chooses how to use i
 - A permanent request ("my name is...", "I prefer...", "from now on...") is saved even
   if the model forgets.
 - `skill` (SKILL.md in ~/.bgh/skills): when it finds a procedure that worked, TEO
-  creates/updates its skill. Factory skills in the repo's `skills/` are copied at
-  setup and serve as a base.
+  creates/updates its skill. Factory skills live in `bgh/skills_default/` in the
+  repo: they travel inside the wheel and the binary and are the base of every
+  install (the machine's TEO can still add its own on top).
+
+### Factory skills (19) - what each one covers
+
+| group | skills |
+|---|---|
+| Machine repairs | audio, wifi, impressora, hardware-troubleshooting, software-troubleshooting, videochamada-e-camera |
+| Files and documents | arquivos-e-fotos, document-writing, instalar-app-com-seguranca |
+| Coding work | dev, dev-web, tdd, python-best-practices, spec, landing-page-design-senior |
+| People and communication | email-e-whatsapp, escola-e-tarefa, golpe-e-seguranca |
+| Information | internet-research |
+
+Every SKILL.md starts with a header (frontmatter) whose `name:` matches the folder
+and whose `description:` is at most 110 characters. The description is the trigger:
+it is what shows up in the system prompt index and makes the model call
+`action=load` before the subject. Going over 110 characters gets the phrase cut in
+the middle of the index; missing frontmatter makes the skill invisible. Both are
+covered by tests in `tests/test_smoke.py`, which walks every skill in the repo.
 
 ## Format checker (TEO in control)
 

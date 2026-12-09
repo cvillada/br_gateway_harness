@@ -87,8 +87,16 @@ Camadas do gate (`approvals.py`):
   melhores por score; user pesa mais que note. `load_lines(pedido=...)` monta o prompt
   fixo com 30 recentes + ate 10 relevantes ao ultimo pedido (teto dobrado para user).
 - `~/.bgh/skills/<nome>/SKILL.md`: o Motor cria/atualiza ao aprender um procedimento
-  que funcionou. Skills de fabrica em `bgh/skills_default/` viajam no pacote e sao
+  que funcionou. Skills de fabrica em `bgh/skills_default/` (19) viajam no pacote e sao
   escritas sob medida para as ferramentas do Motor (nao copiadas de outros agentes).
+- Contrato de uma SKILL.md de fabrica (cobrado por teste): frontmatter com `name:` igual
+  a pasta + `description:` de ate 110 caracteres (o teto e o corte real do
+  `index_lines()` no system prompt: passar disso perde o gatilho no meio da frase),
+  corpo com mais de 400 caracteres. Skill sem frontmatter fica invisivel no indice.
+- Prioridade no `discover()`: skill do usuario com o mesmo nome vence a de fabrica.
+- Conteudo serve os dois publicos do Motor (TI e leigo): o metodo nao muda (medir,
+  provar, um passo por vez); muda a linguagem - comando cru e numero medido para quem
+  e tecnico, uma acao por vez e palavra concreta para idoso/crianca.
 
 ## Testes
 

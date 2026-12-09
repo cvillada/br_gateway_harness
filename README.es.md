@@ -420,8 +420,26 @@ usarlo:
 - Pedido permanente ("me llamo...", "prefiero...", "de ahora en adelante...") queda
   guardado aunque el modelo lo olvide.
 - `skill` (SKILL.md en ~/.bgh/skills): al descubrir un procedimiento que funciono,
-  el TEO crea/actualiza su skill. Las skills de fabrica en `skills/` del repo se
-  copian en el setup y sirven de base.
+  el TEO crea/actualiza su skill. Las skills de fabrica viven en
+  `bgh/skills_default/` del repo: viajan dentro del wheel y del binario y son la
+  base de toda instalacion (el TEO de la maquina igual puede crear las suyas encima).
+
+### Skills de fabrica (19) - que cubre cada una
+
+| grupo | skills |
+|---|---|
+| Reparos de la maquina | audio, wifi, impressora, hardware-troubleshooting, software-troubleshooting, videochamada-e-camera |
+| Archivos y documentos | arquivos-e-fotos, document-writing, instalar-app-com-seguranca |
+| Trabajo con codigo | dev, dev-web, tdd, python-best-practices, spec, landing-page-design-senior |
+| Personas y comunicacion | email-e-whatsapp, escola-e-tarefa, golpe-e-seguranca |
+| Informacion | internet-research |
+
+Cada SKILL.md empieza con cabecera (frontmatter) con `name:` igual al nombre de la
+carpeta y `description:` de hasta 110 caracteres. La descripcion es el disparador:
+es ella la que aparece en el indice del system prompt y hace al modelo llamar
+`action=load` antes del asunto. Pasar de 110 caracteres corta la frase a la mitad
+del indice; quedarse sin frontmatter deja la skill invisible. Las dos cosas estan
+cubiertas por test en `tests/test_smoke.py`, que recorre todas las skills del repo.
 
 ## Verificador de formato (TEO en control)
 
