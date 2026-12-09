@@ -20,3 +20,10 @@ version: 1.0.0
 ## Conteudo
 - Numeros que aparecem no documento tem que vir de medicao real (run_command/run_python) ou de pesquisa citada.
 - Nunca inventar dados, valores ou nomes. Faltou dado? Pergunta ou marca como "a confirmar".
+
+## Legibilidade (idoso le no papel e no celular)
+- Documento entregue para ler/imprimir: fonte grande (14pt no corpo, 20pt no titulo), linhas curtas, bastante espaco entre blocos.
+- Contraste alto: texto escuro em fundo claro. Nunca texto cinza claro nem branco sobre foto.
+- Evitar tabela larga (nao cabe na folha A4 nem na tela do celular): preferir item por linha comecando com "- ".
+- Resumo de 3 linhas no comeco: quem tem pressa le so isso.
+- Para enviar por WhatsApp: gerar .html ou .pdf e avisar o caminho completo; nunca mandar so o nome do arquivo.

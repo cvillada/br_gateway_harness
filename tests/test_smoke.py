@@ -153,6 +153,26 @@ res = skills_mod.load_skill_tool({"action": "create", "name": "impressora-hp", "
 ok("create duplicado recusa", "ja existe" in res)
 ok("skill do usuario entra no discover", "impressora-hp" in {s["name"] for s in discover()})
 
+# ---------- skills de fabrica: qualidade minima (anti-regressao) ---------------
+# Motivo medido 09/12: a skill landing-page-design-senior entrou no repo SEM
+# frontmatter, entao o indice do prompt ficou sem nome e sem descricao dela.
+from bgh.tools.skills import BUNDLED_SKILLS_DIR, NAME_RE as _namere
+
+_bundled = sorted(BUNDLED_SKILLS_DIR.glob("*/SKILL.md"))
+ok("skills de fabrica existem", len(_bundled) >= 13)
+for _md in _bundled:
+    _txt = _md.read_text(encoding="utf-8")
+    _nm, _ds = skills_mod._parse_frontmatter(_txt, _md.parent.name)
+    ok(f"fabrica {_md.parent.name}: tem frontmatter", _txt.startswith("---"))
+    ok(f"fabrica {_md.parent.name}: nome valido", bool(_namere.match(_nm)))
+    ok(f"fabrica {_md.parent.name}: nome bate com a pasta", _nm == _md.parent.name)
+    ok(f"fabrica {_md.parent.name}: descricao presente", len(_ds) >= 20)
+    # O indice corta a descricao em 110 chars (index_lines): descricao maior sai
+    # truncada no meio da frase e o modelo perde o gatilho de uso.
+    ok(f"fabrica {_md.parent.name}: descricao cabe no indice ({len(_ds)})", len(_ds) <= 110)
+    ok(f"fabrica {_md.parent.name}: corpo com conteudo", len(_txt) > 400)
+
+
 # ---------- web parser (offline com html ensaiado) -----------------------------
 from bgh.tools.websearch import _real_url, parse_lite, parse_html_page
 

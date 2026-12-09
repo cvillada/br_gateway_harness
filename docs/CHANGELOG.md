@@ -1,3 +1,18 @@
+## 0.2.69
+
+Skills de fabrica revisadas e ampliadas (13 -> 19).
+Corrigido: a skill landing-page-design-senior entrou sem frontmatter, entao o indice do
+prompt nao tinha nome nem descricao dela; 4 descriacoes (dev, dev-web, spec, tdd) passavam
+de 110 caracteres e o index_lines cortava no meio da frase, perdendo o gatilho de uso.
+Novas: golpe-e-seguranca, arquivos-e-fotos, email-e-whatsapp, videochamada-e-camera,
+escola-e-tarefa, instalar-app-com-seguranca.
+Reforco nas existentes: cada skill de diagnostico agora tem a secao "Dois publicos", que
+mantem o mesmo metodo (medir, provar, um passo por vez) e muda so a linguagem - comando cru
+e numero para quem e de TI, uma acao por vez e palavra concreta para idoso/crianca, com o
+criterio de decidir qual publico sem perguntar.
+Teste anti-regressao em tests/test_smoke.py: percorre todas as SKILL.md de fabrica e exige
+frontmatter, nome igual a pasta, descricao presente e <= 110 chars. Total: 1066 verdes.
+
 ## 0.2.68
 
 Skill de fabrica nova: landing-page-design-senior (receitas visuais aprendidas com a

@@ -1,6 +1,6 @@
 ---
 name: dev-web
-description: Use quando o usuario pedir pagina web, site, landing page, painel ou demo HTML - criar, testar local e entregar arquivo unico pronto para abrir no navegador.
+description: Use para pagina web, site, landing page, painel ou demo HTML: criar, testar e entregar arquivo unico.
 version: 1.0.0
 ---
 

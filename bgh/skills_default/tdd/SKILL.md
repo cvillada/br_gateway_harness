@@ -1,6 +1,6 @@
 ---
 name: tdd
-description: Use quando o usuario quiser codigo novo com qualidade (script, funcao, correcao de bug) - escrever o teste antes do codigo, ciclo vermelho-verde-refatorar.
+description: Use ao escrever codigo novo ou corrigir bug: teste antes do codigo, ciclo vermelho-verde, rodada verde prova.
 version: 1.0.0
 ---
 

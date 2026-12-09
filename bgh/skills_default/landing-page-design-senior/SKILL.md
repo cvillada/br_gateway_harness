@@ -1,3 +1,9 @@
+---
+name: landing-page-design-senior
+description: Use para landing pagina com visual profissional: paleta com personalidade, textura, marquee, selo giratorio.
+version: 1.0.0
+---
+
 # Landing page nível designer sênior (HTML único, offline)
 
 Lição aprendida 09/12/2026: Claudinei comparou minha landing com uma feita por outro modelo

@@ -1,6 +1,6 @@
 ---
 name: spec
-description: Use quando o usuario quer pedir, descrever ou contratar um sistema/app - transformar a ideia em especificacao pronta para um desenvolvedor executar.
+description: Use quando o usuario quer pedir ou contratar um sistema/app: transformar a ideia em especificacao testavel.
 version: 1.0.0
 ---
 

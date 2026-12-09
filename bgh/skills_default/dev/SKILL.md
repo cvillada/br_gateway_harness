@@ -1,6 +1,6 @@
 ---
 name: dev
-description: Use quando o usuario pedir trabalho de desenvolvimento no computador dele - criar scripts, modificar projetos, corrigir bugs ou mexer em arquivos de codigo.
+description: Use para trabalho de desenvolvimento: criar script, mexer em projeto, corrigir bug ou arquivo de codigo.
 version: 1.0.0
 ---
 
