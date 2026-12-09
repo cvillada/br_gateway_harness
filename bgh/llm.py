@@ -395,6 +395,7 @@ class LLM:
         self._record_usage(getattr(resp, "usage", None))
         self.last_finish = getattr(resp.choices[0], "finish_reason", None)
         self.last_model = getattr(resp, "model", None) or self.last_model
+        self._conferir_modelo(getattr(resp, "model", ""))
         msg = resp.choices[0].message
         out = {"role": "assistant", "content": msg.content or ""}
         reasoning = getattr(msg, "reasoning_content", None) or getattr(msg, "reasoning", None)
@@ -413,6 +414,21 @@ class LLM:
                 for tc in msg.tool_calls
             ]
         return out
+
+    def _conferir_modelo(self, obtido) -> None:
+        """Item 16d: com cfg["strict_model"], o servidor que responde com OUTRO modelo
+        (o Strata aceita nome nao carregado e serve o que esta no ar) vira erro limpo.
+
+        Sem isto a resposta errada ja entra no historico do agente; com isto nada e
+        gravado e quem chama ve LLMError com o nome certo dos dois lados.
+        """
+        if not self.cfg.get("strict_model"):
+            return
+        esperado = str(self.cfg.get("model", "") or "").strip()
+        obtido = str(obtido or "").strip()
+        if obtido and esperado and obtido != esperado:
+            raise LLMError(t("llm.outro_model_strict",
+                             obtido=obtido, esperado=esperado))
 
     def list_models(self) -> list[str]:
         """Modelos publicados pelo endpoint (/v1/models); abstrai data[] ou models[]."""

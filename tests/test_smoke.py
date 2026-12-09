@@ -6133,11 +6133,17 @@ class _LLMSempreVazio62(_LLMVazio43):
 _llm_vazio62 = _LLMSempreVazio62()
 _ag_vazio62 = Agent(dict(core_cfg), _llm_vazio62, Gate(dict(core_cfg), ask_d))
 _ag_vazio62.new_session()
+_notas62a: list[str] = []
+_ag_vazio62.on_note = _notas62a.append   # canal de aviso (igual a tela real)
 _resp_vazio62 = _ag_vazio62.run_turn("pergunta que o modelo nao consegue responder")
-ok("sem texto nas duas tentativas: o turno devolve frase humana, nao string vazia",
-   bool(str(_resp_vazio62).strip()) and "sem texto" in str(_resp_vazio62))
-ok("sem texto nas duas tentativas: a segunda tentativa continua sendo feita (uma vez)",
-   _llm_vazio62.calls == 2)
+ok("com canal de aviso (tela): o retorno nunca sai vazio e carrega a frase",
+   str(_resp_vazio62).strip() != "" and "sem texto" in str(_resp_vazio62)
+   and bool(_ag_vazio62.cfg.get("pending_retry")))
+# Com o 16b o fechamento da janela (_close_window) faz UMA chamada nova ao modelo;
+# o LLM fake sempre volta vazio, entao sao 3 chamadas no total.
+ok("sem texto nas duas tentativas: a segunda tentativa continua sendo feita e a "
+   "janela fecha pelo caminho formal",
+   _llm_vazio62.calls == 3)
 ok("sem texto nas duas tentativas: o historico nao fica com assistente VAZIA "
    "(o proximo turno herdaria um buraco)",
    not any(m.get("role") == "assistant" and not str(m.get("content") or "").strip()
@@ -6960,6 +6966,74 @@ try:
     ok("sem nome de modelo: nada avisado e o turno nao cai", True)
 except Exception:
     ok("sem nome de modelo: nada avisado e o turno nao cai", False)
+
+class _LLMvazioOk:
+    """Primeira chamada vazia... simples: responde normal."""
+
+    def __init__(self):
+        self.cfg = {"model": "x"}
+        self.recebidos: list = []
+
+    def chat(self, messages, tools=None):
+        self.recebidos = list(messages)
+        return {"role": "assistant", "content": "resposta ok"}
+
+    def chat_stream(self, messages, tools=None, on_text=None, on_reasoning=None, should_stop=None):
+        return self.chat(messages, tools)
+
+    def summarize(self, text):
+        return ""
+
+
+
+# ---------- item 16b: duas tentativas vazias fecham pela janela formal ----------
+class _LLMVazio:
+    """Sempre volta sem texto (content vazio, sem tool_calls) - o caso que o 16b cobre."""
+
+    def __init__(self):
+        self.cfg = {"model": "x", "thinking": "high"}
+        self.calls = 0
+
+    def chat(self, messages, tools=None):
+        self.calls += 1
+        return {"role": "assistant", "content": ""}
+
+    def chat_stream(self, messages, tools=None, on_text=None, on_reasoning=None, should_stop=None):
+        return self.chat(messages, tools)
+
+    def summarize(self, text):
+        return ""
+
+
+_agente_vazio = Agent(dict(cfg), _LLMVazio(), Gate(dict(cfg), ask_d))
+_agente_vazio.messages.append({"role": "user", "content": "meu pedido original"})
+_ans_vazio = _agente_vazio.run_turn("resuma isso ai")
+ok("duas tentativas vazias: a pessoa recebe texto e nao string seca",
+   isinstance(_ans_vazio, str) and len(_ans_vazio.strip()) > 20)
+ok("16b (sem tela): a resposta pede o reenvio do pedido",
+   "Reenvie o pedido" in _ans_vazio)
+ok("16b: nenhuma mensagem de assistente Vazia fica no historico",
+   all(str(m.get("content") or "").strip() for m in _agente_vazio.messages
+       if m.get("role") == "assistant"))
+ok("16b: o pedido fica guardado para o turno seguinte tentar de novo",
+   bool(_agente_vazio.cfg.get("pending_retry")))
+
+# pendencia entra sozinho no turno seguinte (sem a pessoa digitar 'continue')
+_cfg_pend16b = dict(core_cfg)   # cfg com model/base_url (o cfg do topo nao tem servidor)
+_llm_pend16b = _LLMvazioOk()
+_agente_pend = Agent(_cfg_pend16b, _llm_pend16b, Gate(_cfg_pend16b, ask_d))
+_agente_pend.cfg["pending_retry"] = "meu pedido original"
+import bgh.config as _cfgmod16b
+_save_real16b = _cfgmod16b.save_config
+_cfgmod16b.save_config = lambda c: None   # pendencia nao grava no config desta maquina
+try:
+    _agente_pend.run_turn("")
+finally:
+    _cfgmod16b.save_config = _save_real16b
+_usuarios_pend = [str(m.get("content", "")) for m in _llm_pend16b.recebidos
+                  if m.get("role") == "user"]
+ok("16b: pending_retry entra no turno seguinte sozinho (o LLM recebe o pedido de novo)",
+   any("meu pedido original" in u for u in _usuarios_pend))
 
 
 print(f"\nTODOS OS {PASS} TESTES PASSARAM")

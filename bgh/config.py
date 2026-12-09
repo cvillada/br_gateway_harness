@@ -52,6 +52,11 @@ DEFAULTS = {
     "base_url": "",
     "api_key": "",
     "model": "",
+    # 16d: conferir o nome devolvido pelo servidor ANTES de gravar no historico.
+    # LIGADO por padrao: o Strata aceita um nome nao carregado e responde com o que
+    # esta no ar; sem isto a resposta sai do modelo errado sem nadie saber. Desligue
+    # mexendo no config.json se um dia quiser o comportamento antigo (aviso na tela).
+    "strict_model": True,
     "temperature": 0.3,
     # Teto de saida por resposta do modelo (tool call de documento carrega o texto
     # inteiro na resposta). 2048 limitava HTML grande a ~7 mil chars por rodada;

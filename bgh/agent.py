@@ -467,6 +467,15 @@ class Agent:
         # da pessoa ja muda em cada turno: a data vai de graca nela.
         # Mesma ideia para a memoria: o que combina com ESTE pedido viaja junto,
         # entao uma preferencia antiga volta quando o assunto aparece.
+        # Item 16b: se o turno anterior fechou SEM texto nas duas tentativas, o
+        # pedido ficou guardado em config.pending_retry. Ele entra sozinho na fila
+        # deste turno (a pessoa nao precisa digitar 'continue') e some do config
+        # para nao repetir para sempre.
+        pendente = str(self.cfg.pop("pending_retry", "") or "").strip()
+        if pendente and not user_text.strip():
+            user_text = pendente
+        elif pendente:
+            self._note(t("agent.pendente_ignorado"))
         extras = [t("agent.now_line", quando=i18n.when_now())]
         lembretes = self._memorias_do_pedido(user_text)
         # Guardadas: o conferidor usa as MESMAS memorias para descobrir regra de
@@ -570,15 +579,46 @@ class Agent:
                         or nova.get("stopped")):
                     msg = nova
                 elif not self.stop_event.is_set():
-                    # A segunda tentativa tambem voltou sem texto: o turno NAO pode
-                    # devolver string vazia (quem consome o agente via harness sem
-                    # tela ficava sem nada) nem deixar mensagem de assistente VAZIA
-                    # no historico (o proximo turno herdaria o buraco). A tela tem
-                    # o proprio aviso (mais curto) e troca a frase por ele.
+                    # Item 16b: as duas tentativas voltaram sem texto. O turno fecha
+                    # pelo caminho formal (_close_window): contador, aviso de modelo
+                    # diferente e historico sem buraco. O pedido fica guardado em
+                    # pending_retry - com TELA ele entra sozinho no turno seguinte
+                    # (ninguem digita 'continue'); sem canal de aviso, a frase
+                    # "duas vezes sem texto" volta JUNTO do retorno (so esse texto existe).
+                    with_tela = (self.on_note is not None
+                                 or getattr(self.llm, "on_note", None) is not None)
+                    marca = None if with_tela else t(
+                        "agent.empty_final", thinking=i18n.cmd("thinking"))
+                    try:
+                        saida = self._close_window(t("agent.close_empty"), marca=marca)
+                    except Exception as _exc16b:  # noqa: BLE001
+                        try:
+                            from bgh.chat_core import log_error as _log_err16b
+                            _log_err16b(_exc16b, "fechamento da janela (turno sem texto)")
+                        except Exception:  # noqa: BLE001 - log nunca derruba o turno
+                            pass
+                        saida = t("agent.empty_final", thinking=i18n.cmd("thinking"))
+                    self.cfg["pending_retry"] = user_text.strip()
+                    # O historico NAO pode ficar com assistente VAZIA (o proximo turno
+                    # herdaria o buraco): quando nem o fechamento produziu texto, a
+                    # mensagem guardada recebe a frase. A saida devolvida repete a
+                    # frase tambem para quem consome o agente sem tela ler.
+                    frase = t("agent.empty_final", thinking=i18n.cmd("thinking"))
+                    ultima = self.messages[-1] if self.messages else {}
+                    if (ultima.get("role") == "assistant"
+                            and not str(ultima.get("content") or "").strip()):
+                        ultima["content"] = frase
+                    saida = frase
+                    if not with_tela:
+                        saida += ("\n\n" + t("agent.reenvie_pedido",
+                                              pedido=user_text[:200].strip()))
+                    from .config import save_config
+                    try:
+                        save_config(self.cfg)
+                    except Exception:  # noqa: BLE001 - pendencia nunca derruba o turno
+                        pass
                     self.last_empty = True
-                    self.last_streamed = False
-                    self._save_session()
-                    return t("agent.empty_final", thinking=i18n.cmd("thinking"))
+                    return saida
             self.last_streamed = use_stream
             self._usage_note()
             self._aviso_modelo_diferente()

@@ -1793,6 +1793,21 @@ AGENT = {
         "El modelo termino dos veces sin texto de respuesta (gasto la salida pensando). "
         "Manda la pregunta otra vez; si se repite, usa {thinking} low o aumenta "
         "max_tokens en config.json."),
+    "llm.outro_model_strict": ("O servidor respondeu com o modelo '{obtido}', mas este TEO pediu o '{esperado}' "
+                               "(strict_model ligado). Nada foi gravado; confira qual modelo esta no ar.",
+                               "The server answered with model '{obtido}', but this TEO asked for the '{esperado}' "
+                               "(strict_model on). Nothing was stored; check which model is loaded.",
+                               "El servidor respondio con el modelo '{obtido}', pero este TEO pidio el '{esperado}' "
+                               "(strict_model activo). No se guardo nada; compruebe que modelo esta cargado."),
+    "agent.close_empty": ("As duas tentativas voltaram sem texto; fechando a janela com o que ha.",
+                          "Both attempts came back without text; closing the window with what we have.",
+                          "Los dos intentos volvieron sin texto; cerrando la ventana con lo que hay."),
+    "agent.reenvie_pedido": ("Reenvie o pedido: \"{pedido}\"",
+                             "Send the request again: \"{pedido}\"",
+                             "Manda el pedido otra vez: \"{pedido}\""),
+    "agent.pendente_ignorado": ("O pedido que ficou pendente foi ignorado: voce mandou outro assunto antes.",
+                                "The pending request was ignored: you sent another topic first.",
+                                "El pedido pendiente fue ignorado: mando otro tema primero."),
     "agent.retry_empty": ("O modelo respondeu sem texto (gastou a saida pensando); "
                           "tentando de novo com menos pensamento...",
                           "The model answered without text (it spent the output "

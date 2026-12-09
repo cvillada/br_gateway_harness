@@ -1,3 +1,10 @@
+## 0.2.66
+
+Itens 16b e 16d do backlog (fecham o item 16): quando as duas tentativas voltam sem texto,
+o turno fecha pelo caminho formal com o pedido guardado para entrar sozinho no proximo
+turno; strict_model (ligado por padrao) confere o nome devolvido pelo servidor antes de
+gravar qualquer coisa no historico.
+
 ## 0.2.65
 
 Item 16 do backlog: o anti-loop do harness e a conferencia de quem respondeu.
