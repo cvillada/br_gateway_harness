@@ -1,3 +1,16 @@
+## 0.2.67
+
+Busca web hibrida: quando o DuckDuckGo falha (medido 09/12 nesta rede: dominio resolve
+para IP da Microsoft que nao responde), o Bing entra como reserva mas medido tambem devolve
+resultados sem relacao com a consulta; por isso foi REMOVIDO dos endpoints. O ultimo recurso
+agora e o NAVEGADOR headless (Chrome/Edge, ja presente em qualquer maquina): o TEO abre o
+Google em modo headless, extrai o texto visivel dos resultados (titulo, snippet, endereco,
+horario) e devolve ao modelo. Funciona sem servidor externo, sem docker, sem chave de API -
+serve para as maquinas dos usuarios finais (idosos e criancas) plugadas em qualquer API de
+modelo (DeepSeek, OpenRouter etc.). Medida com a pergunta real do Nei ("Xcenter 3D shopping
+Boulevard metro tatuape"): saiu o endereco (Rua Goncalves Crespo, 78), horario e lojas;
+com "PETR4 cotacao hoje" saiu a cotação (40,98 BRL). Testes: 951 verdes.
+
 ## 0.2.66
 
 Itens 16b e 16d do backlog (fecham o item 16): quando as duas tentativas voltam sem texto,

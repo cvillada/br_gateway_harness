@@ -6,6 +6,8 @@ import urllib.parse
 from html.parser import HTMLParser
 
 import requests
+import tempfile
+from pathlib import Path
 
 from .guard import STOPPED_NOTE, stopped
 
@@ -91,6 +93,110 @@ def parse_html_page(html_text: str, top_k: int) -> list[dict]:
     return results
 
 
+def _url_bing(href: str) -> str:
+    """Recupera a URL real do link de redirect do Bing (/ck/a?...&u=a1<b64>)."""
+    from urllib.parse import urlparse, parse_qs
+    import base64
+    href = href.replace("&amp;", "&")   # o HTML traz entidades; sem isto o parse ve um parametro so
+    parsed = urlparse(href)
+    if "bing.com" in parsed.netloc and "/ck/" in parsed.path:
+        qs = parse_qs(parsed.query)
+        bruto = (qs.get("u") or [""])[0]
+        if bruto.startswith("a1"):
+            bruto = bruto[2:]
+        try:
+            pad = bruto + "=" * (-len(bruto) % 4)
+            return base64.urlsafe_b64decode(pad).decode("utf-8", errors="replace")
+        except Exception:  # noqa: BLE001 - link ilegivel sai como esta
+            pass
+    return href
+
+
+def parse_bing(html_text: str, top_k: int) -> list[dict]:
+    """Parser do Bing: cada resultado vem em <li class="b_algo"> com h2>a e p."""
+    blocos = re.findall(r"<li class=\"b_algo\"[^>]*>(.*?)</li>", html_text, re.S)
+    results = []
+    for bloco in blocos[:top_k]:
+        m_link = re.search(r"<h2[^>]*>\s*<a[^>]+href=\"([^\"]+)\"[^>]*>(.*?)</a>", bloco, re.S)
+        if not m_link:
+            continue
+        url, titulo = _url_bing(m_link.group(1)), m_link.group(2)
+        m_snip = re.search(r"<p[^>]*>(.*?)</p>", bloco, re.S)
+        results.append({
+            "title": _clean(titulo),
+            "url": url.strip(),
+            "snippet": _clean(m_snip.group(1)) if m_snip else "",
+        })
+    return results
+
+
+def _busca_texto_via_navegador(query: str) -> tuple[str | None, str | None]:
+    """Busca no Google via navegador headless; devolve texto util extraido e limpo.
+
+    Usada como ULTIMO recurso quando DDG falha. Funciona em qualquer maquina com Chrome/Edge.
+    O Google headless nao entrega links renderizados, mas entrega o TEXTO dos resultados
+    (titulo, snippet, endereco etc.) - suficiente para o modelo responder.
+    """
+    try:
+        from .pagina import achar_navegador, _chromium
+    except ImportError:
+        return None, "modulo pagina indisponivel"
+
+    exe, tipo = achar_navegador()
+    if not exe:
+        return None, "nenhum navegador encontrado"
+
+    with tempfile.TemporaryDirectory() as td:
+        png = Path(td) / "shot.png"
+        url = f"https://www.google.com/search?q={urllib.parse.quote(query)}&hl=pt-BR"
+        html, _, erro = _chromium(exe, url, png, 1280, 800, 6000)
+        if not html or erro:
+            return None, erro or "navegador falhou"
+
+        # extrair texto visivel limpo
+        texto = re.sub(r'<script.*?</script>|<style.*?</style>', ' ', html, flags=re.S)
+        texto = re.sub(r'<[^>]+>', chr(10), texto)
+        linhas = [l.strip() for l in texto.split(chr(10)) if l.strip()]
+
+        # remover cabecalho do google (tudo antes de "Resultados da pesquisa")
+        inicio = next((i for i, l in enumerate(linhas) if 'Resultados da pesquisa' in l), 0)
+        depois = linhas[inicio:]
+
+        # remover linhas de menu/filtro do Google
+        filtro = {"Em qualquer idioma", "Pesquisar páginas em Português", "Em qualquer data",
+                  "Na última hora", "Nas últimas 24 horas", "Na última semana", "No último mês",
+                  "No último ano", "Intervalo personalizado...", "Período personalizado",
+                  "De", "A", "Ir", "Todos os resultados", "Ao pé da letra", "Pesquisa avançada",
+                  "Pressione Ctrl + Shift + X para selecionar", "Voltar", "Conversa no Modo IA",
+                  "Mostrar mais", "Você quis dizer:", "Center", "Você disse: ",
+                  "Resultados da pesquisa", "Visão geral criada por IA", "Pensando",
+                  "Pesquisando", "Pensando um pouco mais", "Resposta do Modo IA"}
+        limpas = [l for l in depois if l not in filtro and not l.startswith("&nbsp;")]
+
+        # limpeza extra: remover &nbsp;, linhas de tempo e mensagens de indisponibilidade
+        sem_nbsp = []
+        for l in limpas:
+            l2 = l.replace("&nbsp;", "").strip()
+            if not l2:
+                continue
+            if l2.startswith("(") and "s)" in l2:  # "(0,36 s)" - tempo da busca
+                continue
+            if "não está disponível" in l2 or "Não é possível gerar" in l2:
+                continue
+            sem_nbsp.append(l2)
+        # dedup global: remove qualquer linha ja vista (o Google repete fontes)
+        vistos = set()
+        dedup = []
+        for l in sem_nbsp:
+            if l not in vistos:
+                vistos.add(l)
+                dedup.append(l)
+
+        # pegar um bloco util (nao muito grande para nao estourar o contexto)
+        bloco = dedup[:100]
+        return chr(10).join(bloco), None
+
+
 def web_search(args: dict, ctx) -> str:
     query = str(args.get("query", "")).strip()
     if not query:
@@ -98,19 +204,30 @@ def web_search(args: dict, ctx) -> str:
     if stopped(ctx):
         return STOPPED_NOTE
     top_k = min(int(args.get("top_k") or 6), 10)
+    # DuckDuckGo primeiro; se ele expirar (medido 09/12 nos dois agentes),
+    # o Bing entra como reserva - a pessoa nunca fica sem busca por causa de um site.
     endpoints = [
         ("https://lite.duckduckgo.com/lite/", parse_lite),
         ("https://html.duckduckgo.com/html/", parse_html_page),
+        # Bing removido: medido 09/12 nesta rede devolve resultados sem relacao com a consulta.
     ]
     last_error = ""
     for url, parser in endpoints:
         try:
-            resp = requests.post(
-                url,
-                data={"q": query},
-                headers={"User-Agent": UA},
-                timeout=15,
-            )
+            if "{q}" in url:
+                # GET com a consulta na URL (Bing nao aceita POST simples)
+                resp = requests.get(
+                    url.format(q=requests.utils.quote(query)),
+                    headers={"User-Agent": UA},
+                    timeout=15,
+                )
+            else:
+                resp = requests.post(
+                    url,
+                    data={"q": query},
+                    headers={"User-Agent": UA},
+                    timeout=15,
+                )
             if resp.ok:
                 results = parser(resp.text, top_k)
                 if results:
@@ -121,7 +238,12 @@ def web_search(args: dict, ctx) -> str:
             last_error = f"HTTP {resp.status_code}"
         except requests.RequestException as exc:
             last_error = str(exc)
-    return f"Sem resultados para '{query}' (ultimo erro: {last_error}). Tente outros termos."
+    # Ultimo recurso: navegador headless (funciona em qualquer maquina sem servidor externo)
+    texto_nav, erro_nav = _busca_texto_via_navegador(query)
+    if texto_nav:
+        return texto_nav[:4000]
+
+    return f"Sem resultados para '{query}' (ultimo erro: {last_error}; navegador: {erro_nav})."
 
 
 class _TextExtractor(HTMLParser):
