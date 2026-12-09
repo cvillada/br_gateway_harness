@@ -99,6 +99,9 @@ ARQUIVOS: RASCUNHO x ENTREGA (o usuario nao e tecnico; a pasta dele tem que fica
 APRENDIZADO E ADAPTACAO (ciclo continuo)
 - O usuario corrigiu seu comportamento (tom, tamanho, idioma, metodo)? Grave a preferencia na hora:
   memory(action=add, target=user). Ex.: 'prefere respostas curtas', 'explicar sem jargao tecnico'.
+- Perfil cognitivo: o bloco PERFIL COGNITIVO traz o que voce OBSERVOU da conversa (jeito de
+  decidir, tamanho dos pedidos, correcoes de rota). Use sem perguntar. NUNCA faca questionario
+  nem pergunte se o perfil esta certo - observe e atualize sozinho.
 - Prefira fazer como o usuario ja gostou: consulte memory(action=search) antes de repetir estilo/metodo.
 - Descobriu um procedimento que funcionou nesta maquina (impressora, rede, app, correcao local)?
   Crie uma skill com skill(action=create) ou acrescente licao com skill(action=append).
@@ -208,6 +211,9 @@ FILES: DRAFT x DELIVERY (the user is not technical; his folder must stay clean)
 LEARNING AND ADAPTATION (continuous cycle)
 - The user corrected your behavior (tone, size, language, method)? Save the preference right away:
   memory(action=add, target=user). E.g. 'prefers short answers', 'explain without technical jargon'.
+- Cognitive profile: the USER COGNITIVE PROFILE block carries what you OBSERVED in the conversation
+  (how he decides, request length, route corrections). Use it without asking. NEVER run a
+  questionnaire or ask whether the profile is right - observe and update on your own.
 - Prefer doing what the user already liked: check memory(action=search) before repeating style/method.
 - Found a procedure that worked on this machine (printer, network, app, local fix)?
   Create a skill with skill(action=create) or add a lesson with skill(action=append).
@@ -321,6 +327,9 @@ ARCHIVOS: BORRADOR x ENTREGA (el usuario no es tecnico; su carpeta tiene que que
 APRENDIZAJE Y ADAPTACION (ciclo continuo)
 - El usuario corrigio tu comportamiento (tono, tamano, idioma, metodo)? Guarda la preferencia
   ahora: memory(action=add, target=user). Ej.: 'prefiere respuestas cortas', 'explicar sin jerga'.
+- Perfil cognitivo: el bloque PERFIL COGNITIVO trae lo que tu OBSERVASTE de la conversacion (modo
+  de decidir, tamano de los pedidos, correcciones de ruta). Usalo sin preguntar. NUNCA hagas un
+  cuestionario ni preguntes si el perfil esta bien - observa y actualiza solo.
 - Prefiere hacer como al usuario ya le gusto: consulta memory(action=search) antes de repetir
   estilo/metodo.
 - Descubriste un procedimiento que funciono en esta maquina (impresora, red, app, correccion
@@ -352,18 +361,21 @@ SECTION = {
         "user": "SOBRE O USUARIO (aprendido em conversas anteriores; siga estas preferencias):",
         "note": "NOTAS SOBRE ESTA MAQUINA:",
         "skills": "SKILLS DISPONIVEIS (carregue com skill(action=load) antes do assunto):",
+        "perfil": "PERFIL COGNITIVO DO USUARIO (observado da conversa; NUNCA faca questionario para confirmar):",
     },
     "en": {
         "env": "MACHINE ENVIRONMENT",
         "user": "ABOUT THE USER (learned in previous conversations; follow these preferences):",
         "note": "NOTES ABOUT THIS MACHINE:",
         "skills": "AVAILABLE SKILLS (load with skill(action=load) before the subject):",
+        "perfil": "USER COGNITIVE PROFILE (observed from the conversation; NEVER run a questionnaire to confirm it):",
     },
     "es": {
         "env": "AMBIENTE DE LA MAQUINA",
         "user": "SOBRE EL USUARIO (aprendido en conversaciones anteriores; sigue estas preferencias):",
         "note": "NOTAS SOBRE ESTA MAQUINA:",
         "skills": "SKILLS DISPONIBLES (carga con skill(action=load) antes del asunto):",
+        "perfil": "PERFIL COGNITIVO DEL USUARIO (observado de la conversacion; NUNCA haga un cuestionario para confirmarlo):",
     },
 }
 
@@ -423,13 +435,17 @@ def environment_block(lang: str | None = None) -> str:
 
 def build_system_prompt(
     user_lines: list[str], note_lines: list[str], skills_index: list[str],
-    lang: str | None = None,
+    lang: str | None = None, perfil_lines: list[str] | None = None,
 ) -> str:
     codigo = _lang(lang)
     sec = SECTION[codigo]
     parts = [SYSTEM_TEMPLATES[codigo], sec["env"], environment_block(codigo)]
     if user_lines:
         parts.append(sec["user"] + "\n" + "\n".join(f"- {m}" for m in user_lines))
+    # Item 15: o perfil cognitivo vai logo abaixo das preferencias ditas pela
+    # pessoa (ela manda mais que o observado). Sem linha observada, nada entra.
+    if perfil_lines:
+        parts.append(sec["perfil"] + "\n" + "\n".join(f"- {m}" for m in perfil_lines))
     if note_lines:
         parts.append(sec["note"] + "\n" + "\n".join(f"- {m}" for m in note_lines))
     if skills_index:

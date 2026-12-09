@@ -6756,6 +6756,156 @@ ok("comandos da ajuda do terminal aparecem na lista da webapp"
    + ("" if not _faltando70 else f" (faltando: {_faltando70})"),
    not _faltando70)
 
+# ---------- 0.2.65 (item 15): perfil cognitivo observado, sem questionario -----
+from bgh.tools import perfil as _pf65
+
+_BGH65 = Path(os.environ["BGH_HOME"])
+for _sujo65 in (_BGH65 / "profile.json", _BGH65 / "profile.seen.json"):
+    try:
+        _sujo65.unlink()
+    except OSError:
+        pass
+
+ok("o perfil mora em BGH_HOME/profile.json (cada maquina tem o seu)",
+   str(_pf65.PROFILE_PATH) == str(_BGH65 / "profile.json"))
+
+ok("sem turno observado, o perfil nao diz nada",
+   _pf65.load()["turnos"] == 0 and _pf65.linhas_descritivas() == [])
+
+ok("pedido vazio NAO cria nem altera o perfil (observar e de graca, nao inventar)",
+   _pf65.observe("").get("turnos") == 0 and not _pf65.PROFILE_PATH.is_file())
+
+# Observacao passiva: pedidos digitados de verdade nesta conversa.
+_pedidos65 = [
+    "faz tudo e testa, sem commit",                       # imperativo curto -> D
+    "grave no backlog e me informa onde esta o arquivo",  # imperativo -> D
+    "quero saber como podemos colocar como melhorias para que todos que usarem o TEO tenha isso",
+    "so ajuste a parte do teste rapido, temos que observar a conversa e montar o perfil sozinho",
+    "gostei, ficou bom",                                  # aprovacao -> S
+]
+_perfil65 = None
+for _p65 in _pedidos65:
+    _perfil65 = _pf65.observe(_p65)
+
+ok("o perfil conta os turnos observados", _perfil65["turnos"] == len(_pedidos65))
+ok("os quatro fatores DISC existem e o pedido curto aumenta o D",
+   set(_perfil65["disc"]) == {"D", "I", "S", "C"} and _perfil65["disc"]["D"] >= 3)
+ok("pergunta aberta aumenta o I", _perfil65["disc"]["I"] >= 1)
+ok("aprovacao da entrega aumenta o S", _perfil65["disc"]["S"] >= 1)
+ok("corrigir a rota fica registrado", _perfil65["correcoes"] >= 1)
+ok("a medida bruta do jeito de falar fica auditavel no arquivo",
+   "palavras_media_do_pedido" in _perfil65["observado"]
+   and _perfil65["observado"]["palavras_media_do_pedido"] > 0)
+
+ok("com turno suficiente o perfil descreve sem perguntar",
+   any("tracos observados" in l for l in _pf65.linhas_descritivas(_perfil65)))
+ok("a descricao sai em linha curta (formato do TEO)",
+   all(0 < len(l) < 140 for l in _pf65.linhas_descritivas(_perfil65))
+   and len(_pf65.linhas_descritivas(_perfil65)) <= _pf65.MAX_LINHAS_DESCRITIVAS)
+
+# A regra de ouro do item 15: nunca virar questionario.
+_fonte65 = (_RAIZ316 / "bgh" / "tools" / "perfil.py").read_text(encoding="utf-8")
+ok("o modulo do perfil nao abre pergunta na tela (nem input, nem menu de resposta)",
+   not __import__("re").search(r"\binput\s*\(", _fonte65)
+   and "perfil.pedir" not in _fonte65)
+ok("o perfil so le o que a pessoa ja digitou (observa pedido e resposta)",
+   "def observe(pedido" in _fonte65 and "_palavras(texto)" in _fonte65)
+ok("a proibicao de questionario esta escrita no proprio modulo",
+   "NUNCA faz questionario" in _fonte65)
+
+# Ordem avulsa NAO vira cobranca; ordem repetida vira regra conferida.
+ok("ordem dada UMA vez fica anotada mas nao e cobrada",
+   _pf65.regras_do_perfil(_pf65.observe("responda em no maximo 4 frases")) == [])
+_repetiu65 = _pf65.observe("responda em no maximo 4 frases, nao esqueca")
+ok("ordem dada DUAS vezes vira regra verificavel do perfil",
+   ("max_frases", 4) in _pf65.regras_do_perfil(_repetiu65))
+ok("a regra do perfil usa chave que o conferidor sabe conferir",
+   all(chave in {c for c, _t, _pad, _l in _ck62.DETECTORES}
+       for chave, _teto in _pf65.regras_do_perfil(_repetiu65)))
+
+ok("o perfil fica em disco e sobrevive entre sessoes",
+   _pf65.PROFILE_PATH.is_file() and _pf65.load()["turnos"] == _repetiu65["turnos"])
+_pf65.PROFILE_PATH.write_text("{ isto nao e json", encoding="utf-8")
+ok("arquivo quebrado nao derruba nada: volta a assinatura inicial",
+   _pf65.load()["turnos"] == 0 and _pf65.load()["disc"]["D"] == 0)
+
+# Injecao no prompt: o cabecalho do bloco aparece so quando existe algo observado.
+# (a palavra 'perfil' ja aparece na regra de conduta; o que conta aqui e o cabecalho)
+_MARCAS65 = {"pt": "PERFIL COGNITIVO DO USUARIO (observado",
+             "en": "USER COGNITIVE PROFILE (observed",
+             "es": "PERFIL COGNITIVO DEL USUARIO (observado"}
+ok("sem perfil observado, o prompt nao ganha bloco nenhum",
+   all(_mar65 not in _prompts26.build_system_prompt([], [], [], lang=_lg65)
+       for _lg65, _mar65 in _MARCAS65.items()))
+_prompt65b = _prompts26.build_system_prompt([], [], [],
+                                            perfil_lines=["tracos observados: direto"])
+ok("com perfil observado, o prompt traz o bloco no idioma da tela",
+   _MARCAS65["pt"] in _prompt65b and "tracos observados: direto" in _prompt65b)
+ok("o bloco existe nos tres idiomas (cabecalho proprio em cada um)",
+   all(_mar65 in str(_prompts26.SECTION[_lg65]["perfil"])
+       for _lg65, _mar65 in _MARCAS65.items()))
+ok("o prompt proibe expressamente fazer questionario (pt/en/es)",
+   "NUNCA faca questionario" in _prompts26.build_system_prompt([], [], [], lang="pt")
+   and "NEVER run a" in _prompts26.build_system_prompt([], [], [], lang="en")
+   and "NUNCA hagas un" in _prompts26.build_system_prompt([], [], [], lang="es"))
+_mixto65 = _prompts26.build_system_prompt(["prefere respostas curtas"], [], [],
+                                          perfil_lines=["tracos observados: direto"])
+ok("o bloco do perfil fica ABAIXO das preferencias ditas pela pessoa",
+   _mixto65.find("SOBRE O USUARIO") < _mixto65.find(_MARCAS65["pt"]))
+
+# Ferramenta registrada: a pessoa pode conferir o que foi observado sobre ela.
+_box65 = ToolBox(dict(core_cfg), Gate(dict(core_cfg), ask_o))
+ok("a ferramenta perfil esta registrada no ToolBox e no specs",
+   "perfil" in _box65.handlers
+   and any((s.get("function") or s).get("name") == "perfil" for s in _box65.specs))
+_resumo65 = _box65.dispatch("perfil", '{"action": "ver"}')
+ok("perfil(action=ver) devolve resumo legivel",
+   "perfil em" in _resumo65 and "turnos observados" in _resumo65)
+ok("descricao da ferramenta existe nos tres idiomas",
+   all(_i18n316.TEXTS["tool.perfil.desc"][i] for i in range(3)))
+
+# Zerar o perfil apaga arquivo da maquina da pessoa: passa pelo gate de licenca.
+_negadas65: list = []
+_box_negou65 = ToolBox(dict(core_cfg), Gate(dict(core_cfg),
+                                               lambda *a, **k: (_negadas65.append(a) or "n")))
+_negado65 = _box_negou65.dispatch("perfil", '{"action": "zera"}')
+ok("zerar sem licenca NAO apaga nada e avisa em linguagem simples",
+   bool(_negadas65) and "autorizou" in _negado65.lower()
+   and _pf65.PROFILE_PATH.is_file())
+_ok65 = ToolBox(dict(core_cfg), Gate(dict(core_cfg), lambda *a, **k: "o")).dispatch(
+    "perfil", '{"action": "zera"}')
+ok("zerar com licenca recomeca a observacao do zero",
+   "zerado" in _ok65.lower() and _pf65.load()["turnos"] == 0
+   and _pf65.linhas_descritivas() == [])
+
+
+class _LLMPerfil65:
+    def __init__(self):
+        self.calls = 0
+
+    def chat(self, messages, tools=None):
+        self.calls += 1
+        return {"role": "assistant", "content": "- pronto\n- feito em Python"}
+
+    def summarize(self, text):
+        return "resumo fake"
+
+
+_ag_perfil65 = Agent(dict(core_cfg), _LLMPerfil65(), Gate(dict(core_cfg), ask_o))
+_ag_perfil65.new_session()
+for _rodada65 in ("faz o trabalho e testa", "grave o resultado e me diga onde ficou",
+                  "liste os arquivos com medida", "gostei, ficou bom"):
+    _ag_perfil65.run_turn(_rodada65)
+ok("turnos comuns deixam perfil em disco, sem a pessoa pedir",
+   _pf65.load()["turnos"] >= _pf65.TURNOS_MINIMOS)
+_ag_perfil65.refresh_prompt()
+ok("a conversa passa a carregar o perfil observado no prompt",
+   _MARCAS65["pt"] in _ag_perfil65.messages[0]["content"]
+   and "tracos observados" in _ag_perfil65.messages[0]["content"])
+ok("o turno nao virou questionario: nenhuma pergunta ao modelo sobre o perfil",
+   not any("? voce" in m.get("content", "") for m in _ag_perfil65.messages
+           if m.get("role") == "user"))
+
 # ---------- versao e changelog andam juntos (evita bump sem nota) -----------
 from bgh import __version__ as _ver316e
 
@@ -6765,5 +6915,51 @@ ok("CHANGELOG tem a secao da versao em uso",
 _pyproject316e = (_RAIZ316 / "pyproject.toml").read_text(encoding="utf-8")
 ok("versao do pacote e do pyproject sao a mesma",
    f'version = "{_ver316e}"' in _pyproject316e)
+
+import bgh.agent as agent_mod
+from bgh import i18n as i18n_mod
+
+# ---------- item 16a: o aviso de LOOP traz o que ja deu certo -------------------------
+ok("o resumo de feitos lista as chamadas que deram certo",
+   "read_file" in agent_mod._resumo_de_feitos({'read_file|{"path": "/a.md"}'}))
+ok("sem chamada certa o resumo nao fica vazio nem quebra",
+   bool(agent_mod._resumo_de_feitos(set()).strip()))
+_resumo9 = agent_mod._resumo_de_feitos({f"f{i}|{'x' * 200}" for i in range(9)})
+ok("a lista e curta: no maximo 5 itens e cada um com argumento truncado",
+   len(_resumo9.split("; ")) <= 5 and max(len(x) for x in _resumo9.split("; ")) < 120)
+for _lang, _chave in ((0, "LOOP DETECTADO"), (1, "LOOP DETECTED"), (2, "BUCLE DETECTADO")):
+    _orig_lang = i18n_mod.lang_index
+    try:
+        i18n_mod.lang_index = lambda l=_lang: l
+        ok(f"aviso do loop existe nos tres idiomas ({_chave})",
+           _chave in i18n_mod.t("agent.loop", nome="x", n=3, feitos="y"))
+    finally:
+        i18n_mod.lang_index = _orig_lang
+
+# ---------- item 16c: conferir QUAL modelo respondeu -----------------------------------
+class _LLMModelo(object):
+    last_model = None
+
+
+_agente_modelo = object.__new__(Agent)
+_agente_modelo.cfg = {"model": "qwen4-35b-a3b-gsq-rco-iq3_xxs"}
+_avisos_modelo: list[str] = []
+_agente_modelo.on_note = lambda s: _avisos_modelo.append(s)
+_agente_modelo.llm = _LLMModelo()
+_agente_modelo.llm.last_model = "qwen4-35b-a3b-gsq-rco-iq3_xxs"
+_agente_modelo._aviso_modelo_diferente()
+ok("servidor respondeu com o modelo esperado: nenhum aviso na tela", not _avisos_modelo)
+_agente_modelo.llm.last_model = "qwen3.8-flash-next-iq3_xxs"
+_agente_modelo._aviso_modelo_diferente()
+ok("servidor respondeu com OUTRO modelo: a tela avisa qual foi",
+   len(_avisos_modelo) == 1 and "flash-next" in _avisos_modelo[0])
+_agente_modelo.cfg = {}
+_agente_modelo.llm.last_model = None
+try:
+    _agente_modelo._aviso_modelo_diferente()
+    ok("sem nome de modelo: nada avisado e o turno nao cai", True)
+except Exception:
+    ok("sem nome de modelo: nada avisado e o turno nao cai", False)
+
 
 print(f"\nTODOS OS {PASS} TESTES PASSARAM")

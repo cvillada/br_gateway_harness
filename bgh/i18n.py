@@ -1689,14 +1689,24 @@ AGENT = {
                            "BLOQUEADO: el usuario pidio parar esta respuesta."),
     "agent.loop": (
         "LOOP DETECTADO: a chamada IDENTICA a '{nome}' ja foi repetida {n} vezes e nao "
-        "vai executar de novo. Mude argumentos, caminho ou estrategia; se nao houver "
-        "saida, explique o obstaculo ao usuario.",
+        "vai executar de novo. O que JA DEU CERTO nesta tarefa: {feitos}. Nao repita "
+        "esses passos: faca uma leitura DIFERENTE (outro caminho, outro comando) ou "
+        "responda com o que voce ja tem em maos.",
         "LOOP DETECTED: the IDENTICAL call to '{nome}' was already repeated {n} times "
-        "and will not run again. Change arguments, path or strategy; if there is no way "
-        "out, explain the obstacle to the user.",
+        "and will not run again. What ALREADY WORKED on this task: {feitos}. Do not repeat "
+        "those steps: make a DIFFERENT read (another path, another command) or answer with "
+        "what you already have in hand.",
         "BUCLE DETECTADO: la llamada IDENTICA a '{nome}' ya se repitio {n} veces y no se "
-        "ejecutara otra vez. Cambia argumentos, ruta o estrategia; si no hay salida, "
-        "explica el obstaculo al usuario."),
+        "ejecutara otra vez. Lo que YA FUNCIONO en esta tarea: {feitos}. No repita esos "
+        "pasos: haga una lectura DISTINTA (otra ruta, otro comando) o responda con lo que "
+        "ya tiene en la mano."),
+    "agent.outro_model": (
+        "O servidor respondeu com outro modelo ({obtido}); este TEO esta configurado para "
+        "{esperado}. Se a troca foi pelo painel, o nome no config ficou atrasado.",
+        "The server answered with another model ({obtido}); this TEO is configured for "
+        "{esperado}. If the swap was made in the panel, the name in the config is stale.",
+        "El servidor respondio con otro modelo ({obtido}); este TEO esta configurado para "
+        "{esperado}. Si el cambio fue por el panel, el nombre en la config quedo atrasado."),
     "agent.fail_note": ("5 ferramentas falharam em sequencia; vou fechar este turno com o "
                         "que ja tenho.",
                         "5 tools failed in a row; I will close this turn with what I have.",
@@ -2790,6 +2800,33 @@ TOOLS = {
                   "Show the full path to the person.",
                   "OK: imagen generada en {caminho} ({tamanho}, {bytes} bytes){aviso}. "
                   "Muestre la direccion completa a la persona."),
+    # Item 15: perfil cognitivo (observado, nunca perguntado).
+    "tool.perfil.desc": (
+        "Perfil cognitivo do usuario, montado SOZINHO pelo TEO ao observar a conversa. "
+        "action=ver mostra o que foi observado (tracos DISC, tamanho medio dos pedidos, "
+        "correcoes de rota) e as regras de formato que o conferidor esta cobrando. "
+        "action=zera recomeca a observacao do zero. O TEO NUNCA faz questionario: use "
+        "esta ferramenta so para a pessoa conferir o que foi observado sobre ela.",
+        "User cognitive profile, built BY ITSELF as TEO watches the conversation. "
+        "action=ver shows what was observed (DISC traits, average request length, route "
+        "corrections) and the format rules the checker is enforcing. action=zera restarts "
+        "the observation from scratch. TEO NEVER runs a questionnaire: use this tool only "
+        "so the person can review what was observed about him.",
+        "Perfil cognitivo del usuario, armado SOLO por el TEO al observar la conversacion. "
+        "action=ver muestra lo observado (rasgos DISC, tamano medio de los pedidos, "
+        "correcciones de ruta) y las reglas de formato que el verificador exige. "
+        "action=zera empieza la observacion desde cero. El TEO NUNCA hace un cuestionario: "
+        "usa esta herramienta solo para que la persona revise lo observado sobre ella."),
+    "tool.perfil.arg.action": ("Padrao: ver", "Default: ver", "Predeterminado: ver"),
+    "perfil.zerado": ("Perfil zerado ({arquivos} arquivo(s) apagados): {caminho}. "
+                      "A observacao comeca de novo, sem perguntar nada a pessoa.",
+                      "Profile cleared ({arquivos} file(s) deleted): {caminho}. "
+                      "Observation starts over without asking the person anything.",
+                      "Perfil borrado ({arquivos} archivo(s) eliminados): {caminho}. "
+                      "La observacion empieza de nuevo sin preguntar nada a la persona."),
+    "perfil.negado": ("A pessoa nao autorizou apagar o perfil. Nada foi mudado.",
+                      "The person did not authorize deleting the profile. Nothing changed.",
+                      "La persona no autorizo borrar el perfil. No se cambio nada."),
 }
 
 # ---------------------------------------------------------------------------

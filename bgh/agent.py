@@ -21,6 +21,10 @@ from .tools import ToolBox
 from .tools.memory import load_lines, relevant as memorias_relevantes
 from . import checker
 from .tools.skills import discover, index_lines
+from .tools import perfil
+
+# Chaves que o conferidor sabe conferir, com o tipo de conserto de cada uma.
+_TIPO_DAS_REGRAS = {chave: tipo for chave, tipo, _padrao, _teto in checker.DETECTORES}
 
 # Mensagem mostrada/quando o usuario manda parar (botao CTRL+C / ESC na UI).
 STOPPED_NOTE = "(parei a resposta, como voce pediu)"
@@ -40,6 +44,20 @@ MAX_IMAGENS = 4
 MARCA_IMAGEM = "IMAGEM: "
 # Prints por rodada: dois bastam para "gerou, abriu, olhou" e nao incham o contexto.
 MAX_PRINTS_RODADA = 2
+
+
+def _resumo_de_feitos(ok_sigs: set[str], maximo: int = 5) -> str:
+    """Lista curta e legivel das chamadas que JA deram certo nesta rodada de ferramentas.
+
+    Vai junto do aviso de LOOP para o modelo mudar de rota em vez de repetir. Sem isso ele
+    ve so uma negacao e tenta a mesma coisa de novo. Nome + argumento truncado: nada de
+    despejar o historico inteiro na tela nem no contexto.
+    """
+    itens = []
+    for assinatura in list(ok_sigs)[-maximo:]:
+        nome, _, resto = assinatura.partition("|")
+        itens.append(f"{nome}({resto[:70]})")
+    return "; ".join(itens) if itens else "(nenhuma outra chamada deu certo ainda)"
 
 
 def _slug(texto: str) -> str:
@@ -165,10 +183,17 @@ class Agent:
         linhas_user = load_lines("user", pedido=pedido or None)
         linhas_note = load_lines("note", pedido=pedido or None)
         self._mem_no_prompt = set(linhas_user) | set(linhas_note)
+        # Item 15: o perfil cognitivo observado (sem questionario) entra junto do
+        # prompt fixo. Sem turno suficiente, devolve lista vazia e nada muda.
+        try:
+            linhas_perfil = perfil.linhas_descritivas()
+        except Exception:  # noqa: BLE001 - perfil e apoio, nunca derruba a abertura
+            linhas_perfil = []
         return {
             "role": "system",
             "content": build_system_prompt(
-                linhas_user, linhas_note, index_lines(skills)
+                linhas_user, linhas_note, index_lines(skills),
+                perfil_lines=linhas_perfil,
             ),
         }
 
@@ -452,6 +477,13 @@ class Agent:
         # Guarda o pedido LITERAL do turno: a compactacao poe ele na frente do
         # resumo, senao o objetivo da pessoa era o primeiro dado a virar adjetivo.
         self._pedido_do_turno = user_text
+        # Item 15: observar sem perguntar. O que a pessoa digitou neste turno
+        # atualiza o perfil cognitivo dela (DISC + jeito de falar). Nada de
+        # questionario: aqui so le o que ela ja disse por conta propria.
+        try:
+            self._perfil_do_turno = perfil.observe(user_text)
+        except Exception:  # noqa: BLE001 - perfil e apoio, nunca derruba o turno
+            self._perfil_do_turno = None
         user_text = user_text + "\n\n" + "\n".join(extras)
         self.last_reasoning = []
         self.last_compressed = False
@@ -549,6 +581,7 @@ class Agent:
                     return t("agent.empty_final", thinking=i18n.cmd("thinking"))
             self.last_streamed = use_stream
             self._usage_note()
+            self._aviso_modelo_diferente()
             self.messages.append(msg)
             if msg.get("stopped"):
                 # Usuario parou no meio do streaming; o parcial fica guardado.
@@ -578,8 +611,12 @@ class Agent:
                 sig = self._call_signature(fn)
                 sig_count[sig] = sig_count.get(sig, 0) + 1
                 if sig_count[sig] >= 3:
-                    # Circuit breaker: mesmissima chamada pela 3a vez nao executa.
-                    result = t("agent.loop", nome=fn["name"], n=sig_count[sig])
+                    # Circuit breaker: mesmissima chamada pela 3a vez nao executa. O aviso
+                    # traz o que JA DEU CERTO nesta rodada (item 16a): negar a chamada sozinha
+                    # faz o modelo tentar de novo - era os "LOOP DETECTADO" em sequencia com
+                    # texto final vazio medido em 09/12.
+                    result = t("agent.loop", nome=fn["name"], n=sig_count[sig],
+                               feitos=_resumo_de_feitos(ok_sigs))
                 else:
                     if self.on_event:
                         self.on_event(fn["name"], fn.get("arguments", "")[:120])
@@ -666,6 +703,7 @@ class Agent:
             self._force_compress()
             final = self.llm.chat(self.messages)
         self._usage_note()
+        self._aviso_modelo_diferente()
         if marca:
             # Fechamento com a tarefa EM ANDAMENTO: o aviso e do HARNESS (linha na tela
             # + primeira linha do texto guardado), nao do modelo. Assim um relatorio
@@ -693,11 +731,27 @@ class Agent:
         ninguem precisar repetir a ordem. Lista vazia = nada a conferir.
         """
         try:
-            return checker.regras_do_pedido(
+            regras = checker.regras_do_pedido(
                 str(getattr(self, "_pedido_do_turno", "") or ""),
                 list(getattr(self, "_memorias_do_ultimo_turno", []) or []))
         except Exception:  # noqa: BLE001 - conferidor e apoio, nunca derruba o turno
             return []
+        # Item 15: o perfil cognitivo observado acrescenta regra que a pessoa ja deu
+        # mais de uma vez. Ela fica DEPOIS das do pedido e das memorias: na cobranca,
+        # quem falou manda mais do que quem foi observado.
+        try:
+            ja_tem = {r.chave for r in regras}
+            for chave, teto in perfil.regras_do_perfil(
+                    getattr(self, "_perfil_do_turno", None)):
+                if chave in ja_tem:
+                    continue
+                regras.append(checker.Regra(
+                    chave=chave, tipo=_TIPO_DAS_REGRAS.get(chave, checker.TIPO_MODELO),
+                    teto=teto, origem="perfil"))
+                ja_tem.add(chave)
+        except Exception:  # noqa: BLE001 - perfil e apoio, nunca derruba o turno
+            pass
+        return regras
 
     def _conferir_formato(self, texto: str, use_stream: bool) -> str:
         """Confere o texto FINAL e conserta so o que quebrou (nada escondido).
@@ -873,6 +927,20 @@ class Agent:
                 self.on_note(text)
             except Exception:  # noqa: BLE001 - aviso nunca derruba o turno
                 pass
+
+    def _aviso_modelo_diferente(self) -> None:
+        """Avisa na tela quando o servidor respondeu com OUTRO modelo (item 16c).
+
+        Medido em 09/12: o Strata aceita um nome que nao esta carregado e responde com o que
+        esta no ar (pedido qwen4-35b-a3b-ud-q4_k_xl devolveu model
+        qwen3.8-flash-next-iq3_xxs). Sem este aviso a pessoa ve uma resposta sem saber qual
+        modelo respondeu. Nunca derruba o turno.
+        """
+        obtido = str(getattr(self.llm, "last_model", "") or "").strip()
+        esperado = str(self.cfg.get("model", "") or "").strip()
+        if not obtido or not esperado or obtido == esperado:
+            return
+        self._note(t("agent.outro_model", obtido=obtido, esperado=esperado))
 
     def _usage_note(self) -> None:
         """Repassa a contagem de tokens do ultimo pedido para a tela."""

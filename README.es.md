@@ -437,6 +437,25 @@ verifican en PYTHON en el texto final - no depende de que el modelo obedezca.
   de arreglo nunca entra en la conversacion).
 - Encender/apagar: `/conferir` (tambien `/check`, `/revisar`). En config: `format_checker`.
 
+## Perfil cognitivo del usuario (observado, nunca preguntado)
+
+- El TEO arma solo el perfil de quien usa la maquina: OBSERVA lo que la persona escribe
+  y nunca hace un cuestionario. Nada de preguntar "se considera analitico?".
+- Que sale de la observacion: los cuatro factores DISC (D dominio, I influencia, S
+  estabilidad, C conformidad), el tamano promedio de los pedidos, cuantas veces la persona
+  corrige la ruta y cuantas veces aprueba la entrega.
+- Archivos: `~/.bgh/profile.json` (+ `profile.seen.json`). Cada instalacion del TEO tiene
+  el suyo, asi que la mejora sirve para cualquiera que use el asistente.
+- Las lineas descriptivas entran al system prompt, en el bloque PERFIL COGNITIVO DEL
+  USUARIO, justo debajo de las preferencias que la persona dijo.
+- Una orden dada dos veces se vuelve regla conferida (ejemplo: "respuesta corta"). Una
+  orden dada una vez queda anotada y no se cobra: un capricho de un dia no es demanda.
+- Prioridad al cobrar: el pedido de ahora > la memoria de la persona > el perfil observado.
+- Herramienta `perfil(action=ver)` muestra lo observado; `perfil(action=zera)` empieza de
+  cero y pide permiso antes de borrar.
+- Sin turnos suficientes (menos de 4) el perfil existe en el disco pero no dice nada: el
+  turno sigue exactamente como antes.
+
 ## Imagen generada en la maquina
 
 - La herramienta `gerar_imagem(prompt, tamanho, destino)` habla con el servidor de imagenes
@@ -462,8 +481,9 @@ bgh/                paquete del agente
   palco.py          recorrido del pedido dibujado mientras el TEO trabaja
   assets/           el icono del gato (png/ico/svg) usado por el atajo del escritorio
   checker.py        verificador de formato (las reglas del pedido checadas en Python)
+  tools/perfil.py   perfil cognitivo observado de la charla (sin cuestionario)
   tools/            run_command (interrumpible), run_python, read/write/search, web, memory,
-                    skill, documento, recordatorio, gerar_imagem
+                    skill, documento, recordatorio, gerar_imagem, perfil
   skills_default/   skills de fabrica (copiadas a ~/.bgh/skills en el setup)
 tests/test_smoke.py pruebas offline (sin modelo)
 pyproject.toml      empaquetado (wheel)

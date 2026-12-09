@@ -434,6 +434,26 @@ checked in PYTHON on the final text - it does not depend on the model obeying.
   order never enters the conversation).
 - On/off: `/conferir` (also `/check`, `/revisar`). In config: `format_checker`.
 
+## User cognitive profile (observed, never asked)
+
+- TEO builds the profile of whoever uses the machine by ITSELF: it WATCHES what the
+  person types and never runs a questionnaire. No asking "do you consider yourself
+  analytical?".
+- What the observation produces: the four DISC factors (D dominance, I influence, S
+  steadiness, C compliance), the average length of the requests, how often the person
+  corrects the route and how often she approves the delivery.
+- Files: `~/.bgh/profile.json` (+ `profile.seen.json`). Every TEO installation has its
+  own, so the improvement works for anyone using the assistant.
+- The descriptive lines go into the system prompt, in the USER COGNITIVE PROFILE block,
+  right below the preferences the person stated.
+- An order given twice becomes an enforced rule (example: "short answer"). An order
+  given once stays noted and is not charged - a one day whim does not become a demand.
+- Enforcement priority: the current request > the user's memory > the observed profile.
+- Tool `perfil(action=ver)` shows what was observed; `perfil(action=zera)` restarts from
+  scratch and asks permission before deleting.
+- With not enough turns (fewer than 4) the profile exists on disk but says nothing: the
+  turn runs exactly as it did before.
+
 ## Images generated on the machine
 
 - The tool `gerar_imagem(prompt, tamanho, destino)` talks to the image server
@@ -459,8 +479,9 @@ bgh/                agent package
   palco.py          request trail drawn while TEO works
   assets/           the cat icon (png/ico/svg) used by the desktop shortcut
   checker.py        format checker (the request's rules verified in Python)
+  tools/perfil.py   cognitive profile observed from the talk (no questionnaire)
   tools/            run_command (interruptible), run_python, read/write/search, web, memory,
-                    skill, document, reminder, gerar_imagem
+                    skill, document, reminder, gerar_imagem, perfil
   skills_default/   factory skills (copied to ~/.bgh/skills at setup)
 tests/test_smoke.py offline tests (no model)
 pyproject.toml      packaging (wheel)

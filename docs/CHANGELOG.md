@@ -1,3 +1,15 @@
+## 0.2.65
+
+Item 16 do backlog: o anti-loop do harness e a conferencia de quem respondeu.
+
+- Aviso de LOOP passa a listar as chamadas que JA deram certo na rodada, para o modelo
+  mudar de rota em vez de repetir a mesma chamada (antes ele recebia so uma negacao de
+  196 chars; medido em 09/12: 18 avisos num turno e texto final vazio).
+- O TEO confere o campo `model` da resposta do servidor contra cfg["model"] e avisa na
+  tela quando o servidor respondeu com OUTRO modelo (medido: um pedido com nome nao
+  carregado devolve HTTP 200 com o modelo que esta no ar).
+- 9 testes novos cobrem os dois pontos (total 946 no smoke, 191 na tela).
+
 # Changelog
 
 ## 0.2.64

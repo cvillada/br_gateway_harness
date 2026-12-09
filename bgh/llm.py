@@ -221,6 +221,11 @@ class LLM:
         # Por que o pedido terminou ("stop", "length" quando o pensamento comeu o
         # max_tokens, "tool_calls"...). A tela usa isso para avisar em vez de silencio.
         self.last_finish: str | None = None
+        # O nome do modelo que o servidor diz ter respondido (item 16c). Ele pode ser OUTRO
+        # quando a troca foi feita pelo painel sem o TEO saber: o servidor aceita um nome nao
+        # carregado e responde com o que esta no ar (medido 09/12: pedido qwen4-35b-a3b-
+        # ud-q4_k_xl devolveu model qwen3.8-flash-next-iq3_xxs).
+        self.last_model: str | None = None
         # Ja chegou texto na tela NESTE pedido? Se sim, repetir a chamada (reserva
         # de provedor) duplicaria meia resposta - quem decide isso le este campo.
         self.mostrou_texto = False
@@ -389,6 +394,7 @@ class LLM:
             raise LLMError(t("llm.empty"))
         self._record_usage(getattr(resp, "usage", None))
         self.last_finish = getattr(resp.choices[0], "finish_reason", None)
+        self.last_model = getattr(resp, "model", None) or self.last_model
         msg = resp.choices[0].message
         out = {"role": "assistant", "content": msg.content or ""}
         reasoning = getattr(msg, "reasoning_content", None) or getattr(msg, "reasoning", None)
@@ -548,6 +554,9 @@ class LLM:
                 if chunk.choices:
                     self.last_finish = (getattr(chunk.choices[0], "finish_reason", None)
                                         or self.last_finish)
+                nome = getattr(chunk, "model", None)
+                if isinstance(nome, str) and nome.strip():
+                    self.last_model = nome
                 uso = getattr(chunk, "usage", None)
                 if uso is not None:
                     # O stream manda a contagem no ultimo pedaco (choices vazio).

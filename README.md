@@ -425,6 +425,25 @@ checadas em PYTHON no texto final - nao depende o modelo obedecer.
   de conserto nao entra na conversa).
 - Liga/desliga: `/conferir` (tambem `/check`, `/revisar`). No config: `format_checker`.
 
+## Perfil cognitivo do usuario (observado, nunca perguntado)
+
+- O TEO monta sozinho o perfil de quem usa a maquina: ele OBSERVA o que a pessoa
+  digita e nao faz questionario. Nada de perguntar "voce se considera analitico?".
+- O que sai da observacao: os quatro fatores do DISC (D dominio, I influencia, S
+  estabilidade, C conformidade), o tamanho medio dos pedidos, quantas vezes a pessoa
+  corrige a rota e quantas vezes aprova a entrega.
+- Arquivo: `~/.bgh/profile.json` (+ `profile.seen.json`). Cada instalacao do TEO tem
+  o seu, entao a melhoria vale para qualquer pessoa que usar o assistente.
+- As linhas descritivas entram no system prompt, no bloco PERFIL COGNITIVO DO USUARIO,
+  logo abaixo das preferencias que a pessoa falou.
+- Ordem dada duas vezes vira regra conferida (ex.: "resposta curta"). Ordem dada uma
+  vez so fica anotada e nao e cobrada - capricho de um dia nao vira cobranca.
+- Prioridade na cobranca: o pedido de agora > a memoria da pessoa > o perfil observado.
+- Ferramenta `perfil(action=ver)` mostra o que foi observado; `perfil(action=zera)`
+  recomeca do zero e pede licenca antes de apagar.
+- Sem turno suficiente (menos de 4) o perfil existe no disco mas nao fala nada: o
+  turno segue exatamente como era antes.
+
 ## Imagem gerada na maquina
 
 - Ferramenta `gerar_imagem(prompt, tamanho, destino)` fala com o servidor de imagens
@@ -450,8 +469,9 @@ bgh/                pacote do agente
   palco.py          trilha do pedido desenhada enquanto o TEO trabalha
   assets/           o icone do gato (png/ico/svg) usado pelo atalho do desktop
   checker.py        conferidor de formato (regras do pedido checadas em Python)
+  tools/perfil.py   perfil cognitivo observado da conversa (sem questionario)
   tools/            run_command (interrumpivel), run_python, read/write/search, web, memory, skill,
-                    documento, lembrete, gerar_imagem
+                    documento, lembrete, gerar_imagem, perfil
   skills_default/   skills de fabrica (copiadas para ~/.bgh/skills no setup)
 tests/test_smoke.py testes offline (sem modelo)
 pyproject.toml      empacotamento (wheel)

@@ -11,7 +11,7 @@ from typing import Callable
 from ..config import SCRATCH_DIR
 from ..i18n import t
 from . import (documents, files, imagem, lembrete, memory, packages, pagina,
-               python_exec, skills, terminal, ver_tela, websearch)
+               python_exec, perfil, skills, terminal, ver_tela, websearch)
 
 
 def localize_specs(specs: list) -> list:
@@ -105,6 +105,7 @@ class ToolBox:
             "instalar_pacote": packages.run,
             "limpar_apoio": files.limpar_apoio,
             "gerar_imagem": imagem.run,
+            "perfil": perfil.run,
         }
         # Copia da definicao original (portugues) + versao no idioma da tela: a
         # copia evita que um ToolBox novo herde o idioma de outro (testes e /lingua).
@@ -126,6 +127,7 @@ class ToolBox:
             packages.SPEC,
             files.LIMPAR_SPEC,
             imagem.SPEC,
+            perfil.SPEC,
         ])
         self.specs = localize_specs(copy.deepcopy(self._specs_base))
 
