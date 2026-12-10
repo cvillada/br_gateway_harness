@@ -19,7 +19,7 @@ jobs:
       - name: Build single-file exe
         run: >
           pyinstaller --onefile --clean --noconfirm --log-level=WARN
-          --name motor.exe
+          --name TEO.exe
           --icon bgh/assets/teo.ico
           --add-data "bgh/skills_default;bgh/skills_default"
           --add-data "bgh/assets;bgh/assets"
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: motor-windows-exe
-          path: dist/motor.exe
+          path: dist/TEO.exe
 
   macos-binary:
     runs-on: macos-latest
@@ -44,7 +44,7 @@ jobs:
       - name: Build single-file binary (macOS)
         run: >
           pyinstaller --onefile --clean --noconfirm --log-level=WARN
-          --name motor-macos
+          --name TEO-macos
           --add-data "bgh/skills_default:bgh/skills_default"
           --add-data "bgh/assets:bgh/assets"
           --collect-all vosk --collect-all sounddevice --hidden-import cffi
@@ -52,4 +52,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: motor-macos
-          path: dist/motor-macos
+          path: dist/TEO-macos

@@ -1,3 +1,16 @@
+## 0.2.70
+
+Renome dos binarios para o nome que a pessoa ve na tela: motor.exe -> TEO.exe,
+motor-macos -> TEO-macos e motor (Linux) -> TEO. Motivo: a rota dos dois cliques e
+para criancas e idosos, que leem "Baixar TEO.exe" na pagina; "motor" nao diz nada para
+quem nunca abriu um terminal. O comando dentro do venv continua `bgh` (nao muda).
+Transicao sem quebrar link salvo: a v0.2.69 fica com os DOIS nomes anexados
+(TEO.exe + motor.exe), e quem ja baixou pelo link antigo continua funcionando.
+Nenhum instalador baixa o binario por nome - install_te.sh e install_te_win.ps1 pegam
+sempre o .whl de releases/latest, entao a renome nao afeta a instalacao Python.
+README nos tres idiomas e docs atualizados. Testes: suite confere as flags
+(--collect-all vosk/sounddevice no build local e CI), nao o nome do arquivo.
+
 ## 0.2.69
 
 Skills de fabrica revisadas e ampliadas (13 -> 19).

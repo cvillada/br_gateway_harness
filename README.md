@@ -146,8 +146,10 @@ Ou o metodo manual com venv (copiando o wheel para `~/TEO`), igual ao do macOS a
 
 ### Sem Python (qualquer sistema)
 
-Cada Release traz o binario pronto do seu sistema: `motor.exe` (Windows),
-`motor-macos` (macOS, para Macs com chip Apple - M1, M2, M3, M4) e `motor` (Linux).
+Cada Release traz o binario pronto do seu sistema: `TEO.exe` (Windows),
+`TEO-macos` (macOS, para Macs com chip Apple - M1, M2, M3, M4) e `TEO` (Linux).
+Na v0.2.69 os nomes antigos (`motor.exe`, `motor-macos`, `motor`) continuam anexados
+para quem ja tinha os links salvos; a partir da v0.2.70 so vale o nome novo.
 E baixar e rodar. Mac com chip Intel: use o passo a passo com Python acima (funciona
 em qualquer Mac). No Linux, rode o `motor` na mesma distribuicao em que ele foi gerado
 (ou use o passo a passo com Python, que funciona em qualquer uma).
@@ -529,8 +531,8 @@ bash build.sh
 Gera em dist/:
 - `bgh_motor-<versao>-py3-none-any.whl` (vale para Windows, macOS e Linux) - na
   maquina do cliente: `pip install bgh_motor-*.whl` e o comando `bgh` passa a existir.
-- `motor` - binario unico para Linux (mesma maquina/arquitetura): copiar para o
-  cliente e rodar `./motor`. Os binarios `motor.exe` (Windows) e `motor-macos`
+- `TEO` - binario unico para Linux (mesma maquina/arquitetura): copiar para o
+  cliente e rodar `./TEO`. Os binarios `TEO.exe` (Windows) e `TEO-macos`
   (macOS) sao gerados pelo GitHub Actions em cada tag e anexados ao Release.
 
 ## Documentacao

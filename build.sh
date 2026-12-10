@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 rm -rf build dist *.egg-info
 .venv/bin/python -m build --wheel
 .venv/bin/pyinstaller --onefile --clean --noconfirm --log-level=WARN \
-    --name motor \
+    --name TEO \
     --add-data "bgh/skills_default:bgh/skills_default" \
     --add-data "bgh/assets:bgh/assets" \
     --collect-all vosk --collect-all sounddevice --hidden-import cffi \
