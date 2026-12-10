@@ -4,8 +4,10 @@ Renome dos binarios para o nome que a pessoa ve na tela: motor.exe -> TEO.exe,
 motor-macos -> TEO-macos e motor (Linux) -> TEO. Motivo: a rota dos dois cliques e
 para criancas e idosos, que leem "Baixar TEO.exe" na pagina; "motor" nao diz nada para
 quem nunca abriu um terminal. O comando dentro do venv continua `bgh` (nao muda).
-Transicao sem quebrar link salvo: a v0.2.69 fica com os DOIS nomes anexados
-(TEO.exe + motor.exe), e quem ja baixou pelo link antigo continua funcionando.
+Os binarios antigos (motor.exe, motor-macos, motor) foram removidos da propria v0.2.70
+no mesmo dia: a landing so oferece TEO.exe, TEO-macos e TEO, e a duplicata poluia a
+pagina de Releases. Quem tinha link salvo cai em 404 e acha o nome novo na mesma tag.
+Final: 5 assets na v0.2.70 (TEO.exe, TEO-macos, TEO, INSTALAR_TEO.bat e o .whl).
 Nenhum instalador baixa o binario por nome - install_te.sh e install_te_win.ps1 pegam
 sempre o .whl de releases/latest, entao a renome nao afeta a instalacao Python.
 README nos tres idiomas e docs atualizados. Testes: suite confere as flags
