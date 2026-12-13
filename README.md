@@ -9,6 +9,8 @@ API), ferramentas reais (shell, arquivos, Python, web, documentos), memoria
 persistente e skills que o proprio TEO cria ao aprender. Modelo de aprovacao:
 seguro roda direto, perigoso pede aprovacao humana.
 
+<img width="1488" height="817" alt="Captura de Tela 2026-12-13 às 14 57 26" src="https://github.com/user-attachments/assets/5776d3b4-4f79-487d-b3f2-cb9a8793ae96" />
+
 ## Instalacao por sistema operacional (pasta TEO + ambiente virtual)
 
 O padrao e igual nos tres sistemas: criar uma pasta chamada TEO, criar um ambiente
