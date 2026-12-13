@@ -11,6 +11,10 @@ persistente y skills que el propio TEO crea al aprender. Modelo de aprobacion:
 lo seguro corre directo, lo peligroso pide aprobacion
 humana.
 
+<img width="1488" height="817" alt="Captura de Tela 2026-12-13 às 14 57 26" src="https://github.com/user-attachments/assets/5776d3b4-4f79-487d-b3f2-cb9a8793ae96" />
+
+<img width="1488" height="817" alt="Captura de Tela 2026-12-13 às 14 57 10" src="https://github.com/user-attachments/assets/6aa363fe-1795-412f-9153-f1c2ae1a6d7c" />
+
 ## Instalacion por sistema operativo (carpeta TEO + ambiente virtual)
 
 El patron es igual en los tres sistemas: crear una carpeta llamada TEO, crear un
