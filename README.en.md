@@ -10,6 +10,10 @@ API), real tools (shell, files, Python, web, documents), persistent memory and
 skills that TEO itself creates as it learns. Approval model:
 safe commands run directly, dangerous ones ask for human permission.
 
+<img width="1488" height="817" alt="Captura de Tela 2026-12-13 às 14 57 26" src="https://github.com/user-attachments/assets/5776d3b4-4f79-487d-b3f2-cb9a8793ae96" />
+
+<img width="1488" height="817" alt="Captura de Tela 2026-12-13 às 14 57 10" src="https://github.com/user-attachments/assets/6aa363fe-1795-412f-9153-f1c2ae1a6d7c" />
+
 ## Installation by operating system (TEO folder + virtual environment)
 
 The pattern is the same on all three systems: create a folder called TEO, create a
