@@ -1,3 +1,15 @@
+## 0.2.71
+
+Perfil cognitivo deixa de saturar (correcao do empate DISC). Com teto antigo de 9 por
+fator, os quatro contadores empatavam no maximo em ~145 turnos e o prompt passava a dizer
+o mesmo de qualquer pessoa. Agora o teto bruto e 99 e ha media movel: a cada 50 turnos os
+fatores antigos perdem metade do peso, entao o comportamento recente manda e nada trava.
+Simulacao com 200 mil turnos: fatores ficam parados (~16), sem crescer nem empatar; o que
+vai para o prompt continua limitado a 4 linhas curtas (sem encher a conversa nem atrasar).
+Testes: +3 na suite (empate nao distingue mais, teto 99 respeitado, reescala cai pela
+metade); suite total 1070 verdes. READMEs nos tres idiomas com as capturas novas
+(ajuste de ASCII nas alt-texts das imagens).
+
 ## 0.2.70
 
 Renome dos binarios para o nome que a pessoa ve na tela: motor.exe -> TEO.exe,

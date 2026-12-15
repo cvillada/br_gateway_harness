@@ -9,9 +9,9 @@ API), ferramentas reais (shell, arquivos, Python, web, documentos), memoria
 persistente e skills que o proprio TEO cria ao aprender. Modelo de aprovacao:
 seguro roda direto, perigoso pede aprovacao humana.
 
-<img width="1488" height="817" alt="Captura de Tela 2026-12-13 às 14 57 26" src="https://github.com/user-attachments/assets/5776d3b4-4f79-487d-b3f2-cb9a8793ae96" />
+<img width="1488" height="817" alt="Captura de Tela 2026-12-13 as 14 57 26" src="https://github.com/user-attachments/assets/5776d3b4-4f79-487d-b3f2-cb9a8793ae96" />
 
-<img width="1488" height="817" alt="Captura de Tela 2026-12-13 às 14 57 10" src="https://github.com/user-attachments/assets/6aa363fe-1795-412f-9153-f1c2ae1a6d7c" />
+<img width="1488" height="817" alt="Captura de Tela 2026-12-13 as 14 57 10" src="https://github.com/user-attachments/assets/6aa363fe-1795-412f-9153-f1c2ae1a6d7c" />
 
 ## Instalacao por sistema operacional (pasta TEO + ambiente virtual)
 

@@ -43,6 +43,13 @@ PROFILE_PATH = BGH_HOME / "profile.json"
 # existe no disco mas nao fala nada: quatro frases nao descrevem ninguem.
 TURNOS_MINIMOS = 4
 
+# Tetos brutos do DISC: altos o bastante para os fatores NUNCA empatarem no teto
+# (com teto baixo os quatro batem no maximo em poucas semanas e o perfil deixa
+# de distinguir quem e quem - relato de 15/12/2026). A reescala abaixo faz o
+# contrapeso: o peso fica com o comportamento recente.
+TETO_DO_FATOR = 99
+REESCALA_TURNOS = 50      # a cada N turnos os antigos perdem metade do peso
+
 # Tetos do arquivo: o perfil viaja no prompt todo dia, entao e curto por construcao.
 MAX_LINHAS_DESCRITIVAS = 4
 MAX_REGRAS = 4
@@ -118,7 +125,7 @@ def _sane(dados: dict) -> dict:
     disc = base.get("disc") or {}
     for fator in FATORES:
         try:
-            disc[fator] = max(0, min(9, int(disc.get(fator, 0))))
+            disc[fator] = max(0, min(TETO_DO_FATOR, int(disc.get(fator, 0))))
         except (TypeError, ValueError):
             disc[fator] = 0
     base["disc"] = {f: disc[f] for f in FATORES}
@@ -220,6 +227,11 @@ def observe(pedido: str, resposta: str = "") -> dict:
         perfil["correcoes"] += 1
 
     perfil["turnos"] += 1
+    # Media movel: sem isto os contadores acumulam para sempre e todos
+    # empatam no teto, e o prompt passa a dizer o mesmo de qualquer pessoa.
+    if perfil["turnos"] % REESCALA_TURNOS == 0:
+        for fator in FATORES:
+            disc[fator] //= 2
     perfil["palavras_totais"] += n
     perfil["atualizado"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     perfil["observado"] = _observado(perfil)

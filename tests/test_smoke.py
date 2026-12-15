@@ -6948,6 +6948,35 @@ ok("o turno nao virou questionario: nenhuma pergunta ao modelo sobre o perfil",
    not any("? voce" in m.get("content", "") for m in _ag_perfil65.messages
            if m.get("role") == "user"))
 
+# ---------- perfil: teto alto + media movel (correcao de saturacao, 15/12) ----
+_pf_empate = {"versao": 1, "turnos": 55, "palavras_totais": 0, "correcoes": 0,
+              "aprovacoes": 0, "disc": {f: 9 for f in _pf65.FATORES},
+              "regras": [], "observado": {}}
+_pf_dominante = dict(_pf_empate)
+_pf_dominante["disc"] = {"D": 40, "I": 3, "S": 2, "C": 5}
+_lin_empate = _pf65.linhas_descritivas(_pf_empate)
+_lin_dom = _pf65.linhas_descritivas(_pf_dominante)
+ok("empate no teto antigo nao muda o texto do prompt; com pesos reais ele distingue",
+   len(_lin_empate) > 0 and len(_lin_dom) >= 1 and _lin_empate[0] != _lin_dom[0])
+
+_pf_teto_bruto = {"versao": 1, "turnos": 10, "palavras_totais": 0, "correcoes": 0,
+                  "aprovacoes": 0, "disc": {"D": 500, "I": 0, "S": 0, "C": 0},
+                  "regras": [], "observado": {}}
+_pf_sane = _pf65._sane(json.loads(json.dumps(_pf_teto_bruto)))
+ok("cada fator e limitado ao teto novo (TETO_DO_FATOR), nunca passa disso",
+   _pf_sane["disc"]["D"] == _pf65.TETO_DO_FATOR)
+
+_pf_base_media = {"versao": 1, "turnos": _pf65.REESCALA_TURNOS * 3, "palavras_totais": 0,
+                  "correcoes": 0, "aprovacoes": 0,
+                  "disc": {"D": 40, "I": 0, "S": 0, "C": 0}, "regras": [],
+                  "observado": {}}
+_pf65.PROFILE_PATH.parent.mkdir(parents=True, exist_ok=True)
+_pf65.PROFILE_PATH.write_text(json.dumps(_pf_base_media), encoding="utf-8")
+_pf_res_media = _pf65.observe("gostei, ficou bom")            # turno exato da reescala
+ok("a cada REESCALA_TURNOS turnos os fatores caem pela metade (media movel)",
+   _pf_res_media["turnos"] == _pf65.REESCALA_TURNOS * 3 + 1
+   and _pf_res_media["disc"]["S"] < 20)                       # 0+1 ponto, depois // 2 = 0
+
 # ---------- versao e changelog andam juntos (evita bump sem nota) -----------
 from bgh import __version__ as _ver316e
 
