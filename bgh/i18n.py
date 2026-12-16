@@ -2244,6 +2244,16 @@ LLM = {
                   "{total}).",
                   "El servidor del modelo no respondio; intentando otra vez "
                   "(intento {n} de {total})."),
+    # Modelo trocado fora do TEO (painel): o servidor recusa o nome que esta no
+    # config e diz QUAL modelo ele serve. A troca continua sendo pelo /modelo:
+    # aqui so' se diz a verdade em palavra simples e qual comando resolver.
+    "llm.modelo_trocado": (
+        "O servidor nao tem o modelo '{esperado}' carregado; ele esta servindo o "
+        "'{obtido}'. Troque com {cmd} e mande a pergunta de novo.",
+        "The server does not have the model '{esperado}' loaded; it is serving "
+        "'{obtido}'. Switch with {cmd} and send the question again.",
+        "El servidor no tiene el modelo '{esperado}' cargado; esta sirviendo el "
+        "'{obtido}'. Cambia con {cmd} y manda la pregunta otra vez."),
     "llm.server_error": (
         "O servidor do modelo esta com problema agora (erro {code}). Costuma ser "
         "passageiro: mande a pergunta de novo em alguns segundos.",

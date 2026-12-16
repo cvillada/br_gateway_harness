@@ -1,3 +1,32 @@
+## 0.2.74
+
+Trocar de modelo pelo painel nao pode virar erro cru na pessoa. Caso medido em
+16/12/2026 na maquina do Nei (porta 30000): ele trocou pelo painel, o nome que
+ficou gravado no config.json ficou velho e o servidor respondeu HTTP 404 "The model
+X is not loaded; currently serving Y". Esse texto caia no raminho generico do
+llm.py e saia como "Falha ao falar com o modelo (NotFoundError): Error code: 404 - ..."
+dentro do aviso do Telegram ("deu erro nesse pedido"). Duas medias no mesmo dia
+mostram por que isso precisa de caso proprio: pedir um nome EXATO de outro modelo
+devolve 404, mas pedir qualquer nome FALSO devolve 200 com o que esta no ar - logo
+a conferencia strict_model (_conferir_modelo) nunca dispara aqui, porque nao ha
+resposta para conferir.
+
+Correcao (bgh/llm.py, +21 linhas): MODELO_NAO_CARREGADO lista os marcadores
+(is not loaded, not loaded; currently serving, model_not_found), _servindo() le
+qual modelo o servidor informou e _modelo_nao_carregado() classifica pela excecao.
+O raminho novo sai ANTES do 5xx e levanta LLMError com a chave i18n
+"llm.modelo_trocado": os DOIS nomes (o que o TEO pediu e o que o servidor serve) e
+o comando que resolve, montado por i18n.cmd("model") - "/modelo" em pt/es e
+"/model" em en, entao funciona em qualquer idioma e em qualquer maquina do usuario
+(local ou hospedada). Nada troca sozinho: o modelo no config permanece o antigo e
+quem ajusta e' a pessoa pelo /modelo. Nao ha repeticao nem fallback neste caso.
+
+Testes: suite 1275 -> 1280 verdes (+5). Os cinco conferem o 404 MEDIDO (montado no
+formato real do SDK: NotFoundError(message, response=..., body=...)), os dois
+nomes na frase, o apontamento do /modelo, que o modelo no config NAO foi reescrito
+e que sem 404 o caminho antigo continua igual. test_app 191 e test_rapido 12
+verdes. Catalogo i18n 825 -> 826 chaves (pt/en/es na mesma linha, ASCII puro).
+
 ## 0.2.73
 
 O chat do telefone deixa de ficar mudo. Dois buracos medidos no uso real do gateway

@@ -5,12 +5,12 @@ Antes de mexer no codigo, leia ele inteiro. Ele consolida tudo que estava
 espalhado entre o SKILL.md do Hermes (.hermes/skills/bgh-motor/, parado na
 v0.2.50) e o docs/ do repo, conferido contra o codigo de hoje.
 
-Data da consolidacao: 16/12/2026 | versao do codigo: 0.2.73 | suite: 1275 verdes
+Data da consolidacao: 16/12/2026 | versao do codigo: 0.2.74 | suite: 1280 verdes
 
 ## 1. Estado medido hoje (nao deduzir, conferir)
 
 - Versao: 0.2.72 (bgh/__init__.py E pyproject.toml - OS DOIS, sempre juntos).
-- Suite local: .venv/bin/python tests/test_smoke.py -> 1275 ok.
+- Suite local: .venv/bin/python tests/test_smoke.py -> 1280 ok.
 - Config real desta maquina (~/.bgh/config.json):
   - max_tool_rounds = 20, max_tool_rounds_teto = 120 (NAO sao 12/40: isso era
     antigo; o texto do Hermes esta defasado nesse ponto).
@@ -174,8 +174,9 @@ Data da consolidacao: 16/12/2026 | versao do codigo: 0.2.73 | suite: 1275 verdes
 | 0.2.71 | perfil DISC sem saturacao (teto 99 + media movel); suite 1070 |
 | 0.2.72 | tres canais num core: headless (run_once), agenda (/schedule) e Telegram; suite 1244 |
 | 0.2.73 | /ajuda no chat tratado como comando (mesma help_table); "Digitando..." renovado por tempo (4 s) |
+| 0.2.74 | modelo trocado fora do TEO vira frase que aponta o /modelo; suite 1280 |
 
-Detalhe completo de cada versao: docs/CHANGELOG.md (fonte viva, ate a 0.2.73).
+Detalhe completo de cada versao: docs/CHANGELOG.md (fonte viva, ate a 0.2.74).
 
 ## 13. Onde ficam os detalhes profundos
 

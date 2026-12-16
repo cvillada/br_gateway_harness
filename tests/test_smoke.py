@@ -8429,4 +8429,78 @@ ok("16b: pending_retry entra no turno seguinte sozinho (o LLM recebe o pedido de
    any("meu pedido original" in u for u in _usuarios_pend))
 
 
+# ---------- 0.2.73: modelo trocado FORA do TEO (painel) ----------------------
+# Caso real medido em 16/12/2026 na maquina: o Nei troca pelo painel e o nome que
+# fica no config.json vira velho. O servidor recusa com 404 e diz QUAL modelo esta
+# no ar. Antes isso caia no raminho generico e a pessoa recebia o texto cru do SDK
+# dentro de "Falha ao falar com o modelo". A troca continua sendo pelo /modelo:
+# aqui so' o erro vira frase de gente apontando esse comando.
+from bgh.llm import LLM as _LLM73
+from bgh.llm import LLMError as _Err73
+from openai import NotFoundError as _NotFound73
+
+_MSG73 = ("Error code: 404 - The model 'qwen3.8-flash-next-iq3_xxs' is not loaded; "
+          "currently serving 'qwen4-35b-a3b-gsq-rco-iq3_xxs'")
+
+
+class _CompNaoCarregado73:
+    """create() que sempre devolve o 404 do painel trocado."""
+
+    def __init__(self, exc):
+        self._exc = exc
+        self.pedidos = 0
+
+    def create(self, **kwargs):
+        self.pedidos += 1
+        raise self._exc
+
+
+class _ChatNaoCarregado73:
+    def __init__(self, comp):
+        self.completions = comp
+
+
+_LLMcfg73: dict = {}
+
+
+def _llm_painel73(exc, cfg_extra=None):
+    cfg = {"base_url": "http://fake/v1", "model": "qwen3.8-flash-next-iq3_xxs"}
+    cfg.update(cfg_extra or {})
+    _LLMcfg73.clear()
+    _LLMcfg73.update(cfg)          # o teste confere que NINGUEM reescreve o modelo
+    llm = _LLM73(cfg)
+    llm.client = types.SimpleNamespace(
+        chat=types.SimpleNamespace(completions=_CompNaoCarregado73(exc)))
+    return llm
+
+
+def _erro404_73():
+    """O 404 MEDIDO na porta 30000, no formato que o SDK do provedor devolve.
+
+    NotFoundError exige (message, response=..., body=...): sem isso o teste monta
+    um objeto falso e nao prova o caminho real do openai.
+    """
+    resposta = types.SimpleNamespace(status_code=404, headers={}, request=None)
+    return _NotFound73(_MSG73, response=resposta, body=None)
+
+
+_err73 = _captura27(lambda: _llm_painel73(_erro404_73())
+                    .chat([{"role": "user", "content": "oi"}]))
+ok("modelo nao carregado (troca pelo painel) NAO vira 'Falha ao falar com o modelo'",
+   isinstance(_err73, _Err73) and "Falha ao falar com o modelo" not in str(_err73))
+ok("a frase diz os DOIS nomes: o que o TEO pediu e o que o servidor serve",
+   "qwen3.8-flash-next-iq3_xxs" in str(_err73)
+   and "qwen4-35b-a3b-gsq-rco-iq3_xxs" in str(_err73))
+ok("a frase aponta o comando que resolve (/modelo), sem prometer troca automatica",
+   "/modelo" in str(_err73))
+ok("o TEO NAO troca o modelo sozinho (quem ajusta e' o /modelo da pessoa)",
+   "Troque com" in str(_err73) and "trocado para" not in str(_err73).lower()
+   and _LLMcfg73["model"] == "qwen3.8-flash-next-iq3_xxs")
+ok("sem 404, o caminho antigo continua igual (erro generico de modelo)",
+   "Falha ao falar com o modelo" in str(
+       _captura27(lambda: _llm_falha27(Exception("boom")).chat(
+           [{"role": "user", "content": "oi"}]))))
+
+
+
 print(f"\nTODOS OS {PASS} TESTES PASSARAM")

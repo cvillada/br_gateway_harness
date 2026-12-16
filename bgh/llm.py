@@ -58,6 +58,17 @@ CONTEXT_MARKERS = (
 )
 
 # Marcadores de limite de uso/cota (429 e derivados dos provedores hospedados).
+# O modelo que esta no config nao esta carregado no servidor: acontece quando a
+# troca foi feita FORA do TEO (painel do Nei), deixando o nome velho. Medido em
+# 16/12/2026 na porta 30000: "The model 'X' is not loaded; currently serving 'Y'"
+# com HTTP 404. O servidor tambem devolve esse texto sem codigo 404 em alguns
+# builds, entao o marcador e o texto, nao so o numero.
+MODELO_NAO_CARREGADO = ("is not loaded", "not loaded; currently serving",
+                        "model_not_found", "does not have the model")
+
+# Qual modelo o servidor diz estar servindo (depois de "currently serving").
+_SERVINDO_RX = re.compile(r"currently serving ['\"]?([^'\".,]+)")
+
 RATE_LIMIT_MARKERS = (
     "429", "rate limit", "rate_limit", "ratelimit", "too many requests",
     "quota", "resource_exhausted", "overloaded", "requests per",
@@ -95,6 +106,18 @@ def _wait_hint(exc: BaseException) -> str:
     if 0 < segundos <= 600:
         return t("llm.wait_hint", s=segundos)
     return ""
+
+
+def _servindo(texto: str) -> str:
+    """Qual modelo o servidor disse estar servindo ('' quando ele nao informou)."""
+    achou = _SERVINDO_RX.search(str(texto or ""))
+    return achou.group(1).strip() if achou else ""
+
+
+def _modelo_nao_carregado(exc: BaseException) -> bool:
+    """True quando o servidor recusa porque o nome pedido nao esta carregado."""
+    text = str(exc).lower()
+    return any(marker in text for marker in MODELO_NAO_CARREGADO)
 
 
 def _status_de(exc: BaseException) -> int:
@@ -365,6 +388,15 @@ class LLM:
                     # compacta e tenta de novo), nao morte do turno. Vem ANTES do
                     # 5xx porque o llama.cpp responde 500 quando o contexto passa.
                     raise ContextOverflowError(t("llm.context_overflow")) from exc
+                if _modelo_nao_carregado(exc):
+                    # Troca feita fora do TEO (painel): o nome no config ficou velho.
+                    # O TEO NAO troca sozinho e nao repete o pedido: a frase diz os
+                    # dois nomes e aponta o /modelo, que e' quem ajusta isso. Roda em
+                    # qualquer maquina do usuario, local ou hospedada.
+                    servindo = _servindo(str(exc)) or str(self.cfg.get("model") or "")
+                    raise LLMError(t("llm.modelo_trocado",
+                                     esperado=str(self.cfg.get("model") or ""),
+                                     obtido=servindo, cmd=i18n.cmd("model"))) from exc
                 codigo = _status_de(exc)
                 if codigo >= 500:
                     raise LLMError(t("llm.server_error", code=codigo)) from exc
