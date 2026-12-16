@@ -279,6 +279,8 @@ Comandos:
 | `/aviso` | activa/desactiva el bip y la notificacion del sistema cuando termina un turno largo o cuando el TEO espera tu respuesta (licencia). Atajo: `/notify` |
 | `/simples` | pantalla simple: esconde el recorrido del pedido y el nombre de la herramienta - para ninos o para quien se distrae con mucha informacion. Atajo: `/simple` |
 | `/reserva <numero>` | proveedor de reserva: si el principal no responde, el TEO intenta ese UNA vez en el turno y vuelve al principal en el siguiente; `/reserva off` lo apaga. Atajo: `/reserve` |
+| `/telegram` | canal del telefono: registrar la clave del bot, ver el estado o borrar; el pedido llega por el chat y la respuesta vuelve al mismo chat (menu numerado de permisos en la conversacion) |
+| `/schedule` | routines marcadas: el TEO corre solo en el horario (1min a 1x/dia o hora marcada 07:30); crear, listar, apagar y borrar. Atajo: `/agenda` |
 | `/nuevo` `/habilidades` `/ayuda` `/salir` | conversacion nueva (la actual queda guardada en las sesiones), skills, ayuda, salir |
 
 Idioma: el TEO habla portugues (de fabrica), ingles y espanol. El instalador pregunta

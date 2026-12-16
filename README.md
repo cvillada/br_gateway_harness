@@ -272,6 +272,8 @@ Comandos:
 | `/aviso` | liga/desliga som e notificacao do sistema quando um turno demorado termina ou quando o TEO esta esperando sua resposta (licenca). Atalhos: `/notify` |
 | `/simples` | tela simples: esconde a trilha do pedido e o nome da ferramenta - para crianca ou para quem se distrai com muita informacao. Atalhos: `/simple` |
 | `/reserva <numero>` | provedor de reserva: se o principal nao responder, o TEO tenta esse UMA vez no turno e volta ao principal no seguinte; `/reserva off` desliga. Atalhos: `/reserve` |
+| `/telegram` | canal do telefone: cadastrar a chave do bot, ver o estado ou apagar; o pedido chega pelo chat e a resposta volta no mesmo chat (menu numerado de licenca na conversa) |
+| `/schedule` | rotinas marcadas: o TEO roda sozinho no horario (1min a 1x/dia ou hora marcada 07:30); criar, listar, desligar e apagar. Atalho: `/agenda` |
 | `/nova` `/skills` `/ajuda` `/sair` | conversa nova (a atual fica guardada nas sessoes), skills, ajuda, sair (`/nov` continua valendo) |
 
 Idioma: o TEO fala portugues (de fabrica), ingles e espanhol. O instalador pergunta

@@ -279,6 +279,8 @@ Commands:
 | `/aviso` | turns on/off the beep and system notification when a long turn ends or when TEO is waiting for your answer (license). Shortcut: `/notify` |
 | `/simples` | simple screen: hides the request trail and the tool name - for a child or anyone distracted by too much information. Shortcut: `/simple` |
 | `/reserva <number>` | backup provider: if the main one does not answer, TEO tries this one ONCE in the turn and goes back to the main one next turn; `/reserva off` turns it off. Shortcut: `/reserve` |
+| `/telegram` | telephone channel: register the bot key, see the state or delete; the request arrives in the chat and the answer goes back to the same chat (numeric permission menu in the conversation) |
+| `/schedule` | scheduled routines: TEO runs by itself at the time (1min to 1x/day or a set hour 07:30); create, list, turn off and delete. Shortcut: `/agenda` |
 | `/new` `/skills` `/help` `/exit` | new conversation (the current one is saved in sessions), skills, help, quit |
 
 Language: TEO speaks Portuguese (factory default), English and Spanish. The installer
