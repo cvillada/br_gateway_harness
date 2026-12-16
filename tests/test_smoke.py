@@ -8633,4 +8633,24 @@ ok("o instalador continua usando o venv proprio (nao mexe no python da maquina)"
    "-m venv .venv" in _inst and ".venv\\Scripts\\bgh.exe" in _inst)
 
 
+# ---------- 0.2.76 (emenda): o exit 5 do systemctl nao vira ruido na tela -----
+_srv_re76 = _tg_srv.reiniciar_linux
+_inst76: list[str] = []
+_orig_ins76 = _tg_srv.instalar_linux
+try:
+    _tg_srv._unidade_existe = lambda: False          # medido 19:03: exit status 5
+    _tg_srv.instalar_linux = lambda: (_inst76.append("liga"),
+                                      (True, "servico ativo (teo-telegram.service)"))[1]
+    ok_r, msg_r = _tg_srv.reiniciar()
+    ok("sem unidade instalada, o reiniciar LIGA em vez de dar exit 5",
+       ok_r is True and _inst76 == ["liga"] and "instalei" in msg_r)
+finally:
+    _tg_srv.reiniciar_linux = _srv_re76
+    _tg_srv.instalar_linux = _orig_ins76
+
+ok("a frase de falha nunca repete 'nao consegui reiniciar: nao consegui reiniciar'",
+   not ("nao consegui reiniciar: nao consegui reiniciar"
+        in (_RAIZ316 / "bgh" / "telegram" / "servico.py").read_text(encoding="utf-8")))
+
+
 print(f"\nTODOS OS {PASS} TESTES PASSARAM")

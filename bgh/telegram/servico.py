@@ -227,12 +227,25 @@ def status_atual() -> str:
     return "parado"
 
 
+def _unidade_existe() -> bool:
+    """A unidade do systemd ja foi instalada? Sem ela o restart devolve exit 5."""
+    caminho = Path.home() / ".config" / "systemd" / "user" / (NOME_LINUX + ".service")
+    return caminho.exists()
+
+
 def reiniciar_linux() -> tuple[bool, str]:
     """Reinicia o servico do usuario: e' o que o Nei faz na mao hoje.
 
     Medido 16/12/2026: quem troca de modelo pelo painel nao tem python aqui para
     mandar kill; sem isso o gateway continua no codigo velho ate o proximo login.
+    Exit status 5 do systemctl significa 'unidade nao encontrada': nesse caso o
+    certo e INSTALAR (a pessoa pediu para ele ligado), nao falhar com ruido.
     """
+    if not _unidade_existe():
+        ok_ins, msg_ins = instalar_linux()
+        if ok_ins:
+            return True, msg_ins + " (nao existia como servico; eu instalei)"
+        return False, "sem servico instalado e nao consegui ligar: " + msg_ins
     try:
         subprocess.run(["systemctl", "--user", "restart", NOME_LINUX + ".service"],
                        check=True, capture_output=True, timeout=30)
@@ -299,10 +312,18 @@ def derrubar() -> tuple[bool, str]:
 
 
 def reiniciar() -> tuple[bool, str]:
-    """Liga o gateway DE NOVO no SO desta maquina (ok, frase para a tela)."""
-    func = REINICIAR_SO.get(so_atual())
+    """Liga o gateway DE NOVO no SO desta maquina (ok, frase para a tela).
+
+    Windows/macOS: sem tarefa/agente instalado, avisamos em vez de dar exit bruto.
+    Linux: a propria reiniciar_linux instala quando falta a unidade (exit 5).
+    """
+    so = so_atual()
+    func = REINICIAR_SO.get(so)
     if func is None:
         return False, "sem forma conhecida de reiniciar neste sistema"
+    if so in ("windows", "darwin"):
+        if not esta_ativo():
+            return False, ""   # vazio: o menu mostra a frase de "nao esta instalado"
     return func()
 
 

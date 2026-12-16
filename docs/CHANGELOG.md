@@ -17,6 +17,13 @@ que clicar em "Permitir" para instalar um assistente para idoso e crianca.
 - Suite 1290 -> 1294 (+4 testes do instalador suave; os dois testes que olhavam o job do
   Windows foram reescritos para a rota nova).
 
+Emenda da mesma versao (medida 19:03): a opcao 3 do `/telegram` dava exit status 5
+do systemctl quando a unidade `teo-telegram.service` NAO esta instalada nesta maquina
+(o gateway roda por `nohup`, nao como servico). Agora ela INSTALA o servico e avisa
+"servico ativo (...) (nao existia como servico; eu instalei)". No Windows/macOS, sem
+tarefa/agente, sai a frase "o gateway nao esta instalado nesta maquina", sem o ruido
+de "nao consegui reiniciar: nao consegui reiniciar". Suite 1294 -> 1296.
+
 ## 0.2.75
 
 O gateway do Telegram passa a pegar mudanca de config SEM reinicio na mao, e o

@@ -2034,6 +2034,11 @@ class ChatCore:
                 self.sink.line(t("cmd.telegram.reiniciar_off", cmd=cmd_tg), style="dim")
                 return
             ok_re, msg_re = tg_servico.reiniciar()
+            if not msg_re:
+                # Sem tarefa/agente instalado: a frase certa e a de "nao esta
+                # instalado", nao o erro cru do sistema operacional.
+                self.sink.line(t("cmd.telegram.reiniciar_off", cmd=cmd_tg), style="dim")
+                return
             self.sink.line(t("cmd.telegram.reiniciado" if ok_re else "cmd.telegram.falha_reinicio",
                              detalhe=msg_re), style="cyan" if ok_re else "yellow")
             return
