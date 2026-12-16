@@ -1,3 +1,22 @@
+## 0.2.76
+
+O Windows deixa de oferecer o `TEO.exe` e a instalacao passa a ser suave para quem
+nao tem Python na maquina. Motivo medido dia 16/12/2026: o exe empacotado pelo
+PyInstaller --onefile cai na detecao heuristica do Defender (`Trojan:Win32/Wacatac.B!ml`,
+hash do arquivo da v0.2.75: `5316992a...ec72`). Nao era malware, mas ninguem deve ter
+que clicar em "Permitir" para instalar um assistente para idoso e crianca.
+
+- Job `windows-exe` sai do workflow build-desktop-exes (fica so' macOS). O Release do
+  Windows passa a ter INSTALAR_TEO.bat + wheel (zip de Python puro, nao dispara a regra).
+- `install_te_win.ps1` BAIXA o python sozinho quando a maquina nao tem: primeiro
+  winget (`Python.Python.3.12`, silencioso, sem UAC), depois o instalador oficial do
+  python.org 3.12.10 em modo usuario (`InstallAllUsers=0 PrependPath=1`) - URL conferida
+  com HTTP 200; as versoes 3.12.11+ dao 404 no FTP. Nada de senha de administrador.
+- Tudo continua dentro do venv proprio em `%USERPROFILE%\TEO`; o atalho com icone do gato
+  sai na area de trabalho, e a primeira execucao abre o `setup`.
+- Suite 1290 -> 1294 (+4 testes do instalador suave; os dois testes que olhavam o job do
+  Windows foram reescritos para a rota nova).
+
 ## 0.2.75
 
 O gateway do Telegram passa a pegar mudanca de config SEM reinicio na mao, e o

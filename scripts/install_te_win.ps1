@@ -25,15 +25,56 @@ if (-not $whl) { throw "Nao encontrei arquivo .whl no Release mais novo." }
 
 Write-Host ("Versao: " + $rel.tag_name + " | arquivo: " + $whl.name)
 
+# --- PYTHON NA MAQUINA, SEM PEDIR PARA A PESSOA INSTALAR NADA -------------------
+# Medido 16/12/2026: a pessoa leigo quase nunca tem python no Windows. Em vez de
+# abortar com "instale o Python", o instalador busca um sozinho: primeiro winget
+# (nao pede admin), depois o instalador oficial do python.org instalado em
+# %LOCALAPPDATA% (sem UAC). Nos dois casos so' o usuario da maquina.
+function Tem-Python {
+    foreach ($cand in @("python", "py")) {
+        try { & $cand --version 2>$null | Out-Null; if ($LASTEXITCODE -eq 0) { return $true } } catch {}
+    }
+    return $false
+}
+
+function Baixa-Python {
+    Write-Host "Python nao esta na maquina. Vou baixa-lo para voce (so desta conta, sem senha de administrador)."
+    # Plano A: winget (loja oficial, silencioso, sem UAC)
+    try {
+        & winget install --id Python.Python.3.12 -e --silent --accept-package-agreements --accept-source-agreements | Out-Null
+        if ((Get-Command python -ErrorAction SilentlyContinue)) { return $true }
+    } catch {}
+    # Plano B: instalador oficial do python.org, modo per-usuario
+    $exe = Join-Path $env:TEMP "python-3.12.10-amd64.exe"
+    try {
+        Invoke-WebRequest -Uri "https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe" -OutFile $exe -TimeoutSec 300
+        & $exe /quiet InstallAllUsers=0 PrependPath=1 Include_test=0 Include_launcher=1
+        Start-Sleep -Seconds 5
+        $local = Join-Path $env:LOCALAPPDATA "Programs\Python\Python312\python.exe"
+        return (Test-Path $local)
+    } catch { return $false }
+}
+
+if (-not (Tem-Python)) {
+    if (-not (Baixa-Python)) {
+        throw "Nao consegui colocar o Python nesta maquina. Abra https://www.python.org/downloads/ , marque 'Add python.exe to PATH' e rode este arquivo de novo."
+    }
+    # PATH novo so vale em janela nova: usa o caminho direto do interpreter
+    $pyGlobal = (Join-Path $env:LOCALAPPDATA "Programs\Python\Python312\python.exe")
+    if (-not (Test-Path $pyGlobal)) { $pyGlobal = "python" }
+} else {
+    $pyGlobal = "python"
+}
+
 $dir = Join-Path $env:USERPROFILE "TEO"
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
 Set-Location $dir
 Write-Host "Pasta criada: $dir"
 
 Write-Host "Criando ambiente virtual (.venv)..."
-python -m venv .venv
-if ($LASTEXITCODE -ne 0) {
-    throw "Python nao funcionou. Instale Python 3.11+ de https://python.org (marque 'Add python.exe to PATH') e rode de novo."
+& $pyGlobal -m venv .venv
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path ".venv\Scripts\python.exe")) {
+    throw "O ambiente virtual nao foi criado. Rode de novo este arquivo; se continuar, apague a pasta %USERPROFILE%\TEO e tente outra vez."
 }
 
 $wheel_local = Join-Path $dir $whl.name

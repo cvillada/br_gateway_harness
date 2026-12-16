@@ -156,8 +156,15 @@ O el metodo manual con venv (copiando el wheel a `~/TEO`), igual al de macOS de 
 
 ### Sin Python (cualquier sistema)
 
-Cada Release trae el binario listo de tu sistema: `TEO.exe` (Windows),
-`TEO-macos` (macOS, para Macs con chip Apple - M1, M2, M3, M4) y `TEO` (Linux).
+Desde la v0.2.76 YA NO hay `TEO.exe`: caia en la deteccion heuristica del
+Defender (`Trojan:Win32/Wacatac.B!ml`) por el empaquetado PyInstaller --onefile. La
+ruta oficial de Windows es el `INSTALAR_TEO.bat`: dos clics bajan el wheel (un zip de
+Python puro), crean `%USERPROFILE%\TEO`, montan el entorno virtual y dejan un icono
+TEO en el escritorio. Si la maquina no tiene python, el propio instalador lo baja por
+usted (winget o python.org, modo usuario - sin clave de administrador).
+
+Cada Release trae el binario listo de tu sistema: `TEO-macos` (macOS, para Macs con
+chip Apple - M1, M2, M3, M4) y `TEO` (Linux). En Windows la ruta es el bat.
 En la v0.2.69 los nombres viejos (`motor.exe`, `motor-macos`, `motor`) siguen adjuntos
 para quien ya tenia los enlaces guardados; desde la v0.2.70 solo vale el nombre nuevo.
 Es bajar y ejecutar. Mac con chip Intel: usa el paso a paso con Python de arriba
@@ -590,7 +597,7 @@ Genera en dist/:
 - `bgh_motor-<version>-py3-none-any.whl` (vale para Windows, macOS y Linux) - en la
   maquina del cliente: `pip install bgh_motor-*.whl` y el comando `bgh` existe.
 - `TEO` - binario unico para Linux (misma maquina/arquitectura): copiar al cliente
-  y ejecutar `./TEO`. Los binarios `TEO.exe` (Windows) y `TEO-macos` (macOS)
+  y ejecutar `./TEO`. Los binarios `TEO-macos` (macOS)
   los genera GitHub Actions en cada tag y se adjuntan al Release.
 
 ## Documentacion

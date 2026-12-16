@@ -3758,9 +3758,9 @@ ok("instaladores perguntam o idioma e passam --lang",
    "Idioma / Language / Idioma" in (_RAIZ316 / "scripts/install_te.sh").read_text(encoding="utf-8")
    and '--lang "$IDIOMA"' in (_RAIZ316 / "scripts/install_te.sh").read_text(encoding="utf-8")
    and "setup --lang $idioma" in (_RAIZ316 / "scripts" / "install_te_win.ps1").read_text(encoding="utf-8"))
-ok("build do Windows usa o icone no exe",
-   "--icon bgh/assets/teo.ico" in (_RAIZ316 / ".github" / "workflows" /
-                                   "build-windows.yml").read_text(encoding="utf-8"))
+_inst_win76 = (_RAIZ316 / "scripts" / "install_te_win.ps1").read_text(encoding="utf-8")
+ok("o atalho do Windows sai com o icone do gato (o TEO.exe nao existe mais)",
+   "teo.ico" in _inst_win76 and "TEO.lnk" in _inst_win76)
 
 # ---------- 0.2.16 (parte 2): aviso de versao nova na ABERTURA ----------------
 from bgh import updater as _upd316b
@@ -4408,10 +4408,10 @@ ok("vosk e sounddevice vem na instalacao (requirements do TEO)",
    "vosk" in _req322 and "sounddevice" in _req322)
 _build322 = (_RAIZ316 / "build.sh").read_text(encoding="utf-8")
 _ci322 = (_RAIZ316 / ".github" / "workflows" / "build-windows.yml").read_text(encoding="utf-8")
-ok("motor.exe/motor-macos levam o vosk e a PortAudio dentro (build local e CI)",
+ok("TEO-macos leva o vosk e a PortAudio dentro (build local e CI)",
    "--collect-all vosk" in _build322 and "--collect-all sounddevice" in _build322
-   and _ci322.count("--collect-all vosk") == 2
-   and _ci322.count("--collect-all sounddevice") == 2)
+   and _ci322.count("--collect-all vosk") == 1
+   and _ci322.count("--collect-all sounddevice") == 1)
 
 
 class _Sink322(RecSink):
@@ -8620,7 +8620,17 @@ ok("mudar so' o idioma NAO vira aviso de troca de servidor",
 
 
 
-print(f"\nTODOS OS {PASS} TESTES PASSARAM")
+# ---------- 0.2.76: instalacao suave no Windows (sem pedir Python a pessoa) ---
+_inst = (_RAIZ316 / "scripts" / "install_te_win.ps1").read_text(encoding="utf-8")
+ok("o instalador do Windows BAIXA o python sozinho quando nao tem na maquina",
+   "Baixa-Python" in _inst and "winget install --id Python.Python.3.12" in _inst
+   and "InstallAllUsers=0" in _inst)
+ok("a versao do python.org no instalador EXISTE de verdade (HTTP 200 medido em 16/12)",
+   "python-3.12.10-amd64.exe" in _inst)
+ok("o instalador NAO aborta pedindo para a pessoa instalar o Python",
+   "Instale Python 3.11+ de https://python.org" not in _inst)
+ok("o instalador continua usando o venv proprio (nao mexe no python da maquina)",
+   "-m venv .venv" in _inst and ".venv\\Scripts\\bgh.exe" in _inst)
 
 
 print(f"\nTODOS OS {PASS} TESTES PASSARAM")

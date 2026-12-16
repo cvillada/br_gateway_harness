@@ -130,10 +130,13 @@ Data da consolidacao: 16/12/2026 | versao do codigo: 0.2.74 | suite: 1282 verdes
 - Bump versao nos DOIS lugares + secao nova no CHANGELOG (suite confere).
 - Wheel local: .venv/bin/python -m build --wheel -> dist/bgh_motor-X.Y.Z-py3-none-any.whl.
 - Binario Linux local: bash build.sh (pyinstaller --onefile --clean) -> dist/TEO.
-- CI: workflow build-desktop-exes dispara sozinho no push da tag v* (gera TEO.exe e
+- CI: workflow build-desktop-exes dispara sozinho no push da tag v* (gera TEO-macos;
+  o job do Windows saiu na v0.2.76 porque o exe PyInstaller cai no Wacatac.B!ml
+  do Defender - a rota oficial do Windows e o INSTALAR_TEO.bat, que baixa python
+  sozinho quando nao tem na maquina) e
   TEO-macos); test-suite roda a suite. NENHUM workflow cria release - e manual.
 - Release MANUAL: gh release create vX.Y.Z --title ... --notes ... e depois
-  upload dos 5 assets: INSTALAR_TEO.bat, wheel, TEO, TEO.exe, TEO-macos (--clobber).
+  upload dos 4 assets: INSTALAR_TEO.bat, wheel, TEO, TEO-macos (--clobber).
 - Os nomes dos binarios sao TEO* desde a 0.2.70 (antes motor*). Instaladores
   (install_te.sh / install_te_win.ps1) pegam SEMPRE o .whl de releases/latest -
   renomear binario nao afeta instalacao Python.

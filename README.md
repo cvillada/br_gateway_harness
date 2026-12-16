@@ -150,15 +150,17 @@ Ou o metodo manual com venv (copiando o wheel para `~/TEO`), igual ao do macOS a
 
 ### Sem Python (qualquer sistema)
 
-Aviso medido dia 16/12/2026: o `TEO.exe` cai na detecao heuristica do Windows
-Defender (`Trojan:Win32/Wacatac.B!ml`) por causa do empacotamento PyInstaller
---onefile, nao por codigo malicioso. Quem estiver com esse alarme use a rota do
-`INSTALAR_TEO.bat` (Python puro, wheel = zip): ela nao dispara a deteccao.
-O hash do arquivo que ficou quarentenado na v0.2.75 e
-`5316992a4879eccdba0fa78549c2b798ffe2e0a32af7bca4c2f599de6a2e72ec`.
+Windows, a partir da v0.2.76: NAO ha mais `TEO.exe`. Ele caia na detecao
+heuristica do Defender (`Trojan:Win32/Wacatac.B!ml`) por causa do empacotamento
+PyInstaller --onefile. A rota oficial agora e o `INSTALAR_TEO.bat`: dois cliques,
+ele baixa o wheel (zip de Python), cria a pasta `%USERPROFILE%\TEO`, monta o
+ambiente virtual e coloca um icone TEO na area de trabalho. Se a maquina nao tem
+python, o proprio instalador baixa um para voce (winget ou python.org, modo
+usuario - sem senha de administrador).
 
-Cada Release traz o binario pronto do seu sistema: `TEO.exe` (Windows),
-`TEO-macos` (macOS, para Macs com chip Apple - M1, M2, M3, M4) e `TEO` (Linux).
+Cada Release traz o binario pronto do seu sistema: `TEO-macos` (macOS, para
+Macs com chip Apple - M1, M2, M3, M4) e `TEO` (Linux). No Windows a rota e o
+`INSTALAR_TEO.bat` (explicado acima).
 Na v0.2.69 os nomes antigos (`motor.exe`, `motor-macos`, `motor`) continuam anexados
 para quem ja tinha os links salvos; a partir da v0.2.70 so vale o nome novo.
 E baixar e rodar. Mac com chip Intel: use o passo a passo com Python acima (funciona
@@ -580,7 +582,7 @@ Estado do usuario fica todo em `~/.bgh/` (config.json 600, memory.db, skills/, s
 ## Testes
 
 ```bash
-.venv/bin/python tests/test_smoke.py   # 1290 verificacoes offline (FakeLLM, sem rede)
+.venv/bin/python tests/test_smoke.py   # 1294 verificacoes offline (FakeLLM, sem rede)
 .venv/bin/python tests/test_app.py     # tela do navegador (socket/loopback)
 .venv/bin/python tests/test_rapido.py  # checagens de abertura em 0.3s
 ```
@@ -599,7 +601,7 @@ Gera em dist/:
 - `bgh_motor-<versao>-py3-none-any.whl` (vale para Windows, macOS e Linux) - na
   maquina do cliente: `pip install bgh_motor-*.whl` e o comando `bgh` passa a existir.
 - `TEO` - binario unico para Linux (mesma maquina/arquitetura): copiar para o
-  cliente e rodar `./TEO`. Os binarios `TEO.exe` (Windows) e `TEO-macos`
+  cliente e rodar `./TEO`. O binario `TEO-macos`
   (macOS) sao gerados pelo GitHub Actions em cada tag e anexados ao Release.
 
 ## Documentacao
