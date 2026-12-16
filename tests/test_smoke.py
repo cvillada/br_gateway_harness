@@ -8317,16 +8317,19 @@ try:
     _ok_ind = _tg_gw._IndicadorDigitando(_CFG_HTTPTG, "111", intervalo_s=0.15)
     _ok_ind.abrir()
     _ok_ind.manter()
-    import time as _t_ind_roca
-    _t_ind_roca.sleep(0.52)
+    # Espera por CONTEIO (nao por sleep fixo): em maquina lenta o sleep 0.52 dava
+    # menos renovacoes do que a rosca faz e o CI do macOS falhou com exit 1.
+    _esperou = 0.0
+    while len(_dig_calls) - _base_ind < 4 and _esperou < 6:
+        time.sleep(0.05)
+        _esperou += 0.05
     _ok_ind.fechar()
     _fim_ind = len(_dig_calls)
-    _t_ind_roca.sleep(0.45)
 finally:
     _tg_bot.digitando = _orig_digitando
 
 ok("a rosca do indicador renova pelo TEMPO (pergunta simples sem ferramenta tambem mexe)",
-   _fim_ind - _base_ind >= 4)
+   _fim_ind - _base_ind >= 4 and _esperou > 0)
 ok("fechar derruba a rosca (nenhum reloginho fica vivo no gateway)",
    len(_dig_calls) == _fim_ind)
 
