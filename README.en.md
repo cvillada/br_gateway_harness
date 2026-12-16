@@ -370,6 +370,50 @@ Whoever opens TEO - from the desktop icon or typing `bgh` - chooses how to use i
 - Tables in the answer now come out as a real table on the browser screen, and a
   document path (including .html) becomes a link that opens in another window.
 
+## Telephone: TEO on Telegram (0.2.72)
+
+The same TEO, no screen: you send a message to the bot on your phone, it runs on your
+machine and answers back in the SAME chat that asked. Useful to ask for something from
+afar (check a folder, find a file, send a notice) without opening the terminal.
+
+| What you do | What happens |
+|-------------|--------------|
+| type `/telegram` in the bar | numeric menu: register key, see state, delete |
+| create the bot at `@BotFather` and paste the key | TEO tests the key right away and says if it is not valid |
+| send `/start` to the bot, then `/telegram` (who talks) | TEO shows the number of YOUR chat, you do not need to know it by heart |
+| send the question to the bot | it runs on the machine and answers in your chat; the notice "working on it: ..." goes to the same chat |
+| answer the permission menu in the chat itself | 1 this time, 2 in this conversation, 3 always, 4 no (the same menu as on screen) |
+
+Rules that apply here:
+
+- Only the owner and the closed list of chats may send. With no owner registered the bot stays mute.
+- Stickers, photos and polls never become a request.
+- The bot key lives in `~/.bgh/config.json` (permission 600) and on screen only the mask
+  shows (example: `9266...X0`).
+- One window reads the bot at a time (Telegram allows only one). If "more than one window
+  is reading this bot" appears, take the other window down first.
+- With no window open nothing dangerous runs: a request that needs permission stays stopped
+  waiting for your answer in the chat for 5 minutes and is then refused.
+
+The command that keeps the gateway on (the system service calls it by itself):
+
+```bash
+.venv/bin/python -m bgh telegram          # turns on now (Ctrl+C to leave)
+.venv/bin/python -m bgh telegram --quem   # shows who talked to the bot
+.venv/bin/python -m bgh telegram --status # tells whether the service is active
+.venv/bin/python -m bgh telegram --parar  # takes the service down
+```
+
+## Scheduled routines (/schedule)
+
+A routine is a request TEO runs by itself at the time, without you being in front of the
+screen. Possible intervals: 1min, 5min, 30min, 1h, 2h, 5h, 6h, 8h, 12h, 1x/day, or a set
+hour in the format 07:30. Type `/schedule` in the bar to create, list, turn off or delete.
+
+The system scheduler itself keeps the time (systemd timer on Linux, Task Scheduler on
+Windows, launchd on macOS); TEO wakes when the system calls and runs the turn without a
+screen, without touching the conversation open in your window.
+
 ## Security (simple menu for the user)
 
 - Safe command: runs without asking.
@@ -507,6 +551,9 @@ bgh/                agent package
   tools/            run_command (interruptible), run_python, read/write/search, web, memory,
                     skill, document, reminder, gerar_imagem, perfil
   skills_default/   factory skills (copied to ~/.bgh/skills at setup)
+  headless.py       turn WITHOUT A SCREEN (runs the request with no window; no permission, dangerous is refused)
+  schedule/         marked routines (/schedule): agenda + system scheduler + trigger
+  telegram/         telephone channel: bot, resident gateway, permission menu in the chat, service
 tests/test_smoke.py offline tests (no model)
 pyproject.toml      packaging (wheel)
 build.sh            builds wheel + single binary
@@ -538,11 +585,13 @@ It generates in dist/:
 
 - `docs/ARQUITETURA.md` - how TEO works inside (modules, security, stop button, tests, packaging).
 - `docs/CHANGELOG.md` - what each version delivers.
+- `docs/DESENVOLVIMENTO.md` - the single source for whoever edits the code (measured state, rules, release cycle).
+- `docs/TEO_SPEC.md` - system specification, written to rebuild TEO from scratch.
 
 ## Next round roadmap
 
 - Permission menu also in non-interactive mode (cron/-q) with `--yes`.
-- Package for other distributions (the `motor` binary is built on the target machine).
+- Package for other distributions (the `TEO` binary is built on the target machine).
 
 ===============================================================================
 >>>>  READ THIS BEFORE CLOSING THE PAGE  <<<<

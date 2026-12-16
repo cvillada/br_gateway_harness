@@ -363,6 +363,50 @@ quer usar:
 - Tabelas na resposta agora saem como tabela de verdade na tela do navegador, e
   caminho de documento (inclusive .html) vira link que abre em outra janela.
 
+## Telefonema: o TEO no Telegram (0.2.72)
+
+O mesmo TEO, sem tela: voce manda uma mensagem para o bot no telefone, ele roda na sua
+maquina e devolve a resposta no MESMO chat que pediu. Serve para pedir algo de longe
+(olhar uma pasta, achar um arquivo, mandar um aviso) sem abrir o terminal.
+
+| O que voce faz | O que acontece |
+|----------------|----------------|
+| digitar `/telegram` na barra | menu numerado: cadastrar chave, ver estado, apagar |
+| criar o bot no `@BotFather` e colar a chave | o TEO testa a chave na hora e avisa se ela nao vale |
+| mandar `/start` no bot e depois `/telegram` (quem fala) | o TEO mostra o numero do SEU chat, voce nao precisa saber de cor |
+| mandar a pergunta no bot | ele roda na maquina e responde no seu chat; o aviso "trabalhando nisso: ..." sai no mesmo chat |
+| responder o menu de licenca no proprio chat | 1 desta vez, 2 nesta conversa, 3 sempre, 4 nao (o mesmo menu da tela) |
+
+Regras que valem aqui:
+
+- So o dono e os chats da lista fechada mandam. Sem dono cadastrado, o bot fica mudo.
+- Figurinha, foto e enquete nunca viram pedido.
+- A chave do bot fica em `~/.bgh/config.json` (permisso 600) e na tela aparece so a
+  mascara (ex.: `9266...X0`).
+- Uma janela le o bot por vez (o Telegram deixa so uma). Se aparecer "mais de uma janela
+  esta lendo este bot", derrube a outra janela antes.
+- Sem janela aberta, nada perigoso roda: o pedido que precisa de licenca fica parado
+  esperando sua resposta no chat por 5 minutos e depois e recusado.
+
+O comando que mantem o gateway ligado (o servico do sistema chama ele sozinho):
+
+```bash
+.venv/bin/python -m bgh telegram          # liga agora (Ctrl+C para sair)
+.venv/bin/python -m bgh telegram --quem   # mostra quem falou com o bot
+.venv/bin/python -m bgh telegram --status # diz se o servico esta ativo
+.venv/bin/python -m bgh telegram --parar  # desliga o servico
+```
+
+## Rotinas marcadas (/schedule)
+
+Rotina e um pedido que o TEO roda sozinho no horario, sem voce estar na frente da tela.
+Intervalos possiveis: 1min, 5min, 30min, 1h, 2h, 5h, 6h, 8h, 12h, 1x/dia, ou hora marcada
+no formato 07:30. Digite `/schedule` na barra para criar, listar, desligar ou apagar.
+
+Quem marca a hora e o agendador do proprio sistema (timer do systemd no Linux, Agendador
+de Tarefas no Windows, launchd no macOS); o TEO acorda quando o sistema chama e roda o
+turno sem tela, sem tocar na conversa que esta aberta na sua janela.
+
 ## Seguranca (menu simples para o usuario)
 
 - Comando seguro: executa sem perguntar.
@@ -506,6 +550,9 @@ bgh/                pacote do agente
   tools/            run_command (interrumpivel), run_python, read/write/search, web, memory, skill,
                     documento, lembrete, gerar_imagem, perfil
   skills_default/   skills de fabrica (copiadas para ~/.bgh/skills no setup)
+  headless.py       turno SEM TELA (roda o pedido sem abrir janela; sem licenca, perigoso e recusado)
+  schedule/         rotinas marcadas (/schedule): agenda + agendador do sistema + gatilho
+  telegram/         canal do telefone: bot, gateway residente, menu de licenca no chat, servico
 tests/test_smoke.py testes offline (sem modelo)
 pyproject.toml      empacotamento (wheel)
 build.sh            gera wheel + binario unico
@@ -517,7 +564,7 @@ Estado do usuario fica todo em `~/.bgh/` (config.json 600, memory.db, skills/, s
 ## Testes
 
 ```bash
-.venv/bin/python tests/test_smoke.py   # 1066 verificacoes offline (FakeLLM, sem rede)
+.venv/bin/python tests/test_smoke.py   # 1244 verificacoes offline (FakeLLM, sem rede)
 .venv/bin/python tests/test_app.py     # tela do navegador (socket/loopback)
 .venv/bin/python tests/test_rapido.py  # checagens de abertura em 0.3s
 ```
@@ -543,11 +590,13 @@ Gera em dist/:
 
 - `docs/ARQUITETURA.md` - como o TEO funciona por dentro (modulos, seguranca, botao de parar, testes, empacotamento).
 - `docs/CHANGELOG.md` - o que cada versao entrega.
+- `docs/DESENVOLVIMENTO.md` - fonte unica de quem mexe no codigo (estado medido, regras, ciclo de release).
+- `docs/TEO_SPEC.md` - especificacao do sistema, feita para reconstruir o TEO do zero.
 
 ## Roadmap proximo round
 
 - Menu de permissoes tambem no modo nao-interativo (cron/-q) com `--yes`.
-- Empacotar para outras distribuicoes (o binario `motor` e gerado na maquina alvo).
+- Empacotar para outras distribuicoes (o binario `TEO` e gerado na maquina alvo).
 
 ===============================================================================
 >>>>  LE ISTO ANTES DE FECHAR A PAGINA  <<<<

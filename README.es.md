@@ -372,6 +372,50 @@ usarlo:
   navegador, y la ruta de un documento (incluido .html) se vuelve un enlace que
   abre en otra ventana.
 
+## Telefono: el TEO en Telegram (0.2.72)
+
+El mismo TEO, sin pantalla: tu mandas un mensaje al bot en el telefono, el corre en tu
+maquina y devuelve la respuesta en EL MISMO chat que pidio. Sirve para pedir algo de
+lejos (mirar una carpeta, buscar un archivo, mandar un aviso) sin abrir la terminal.
+
+| Que haces | Que pasa |
+|-----------|----------|
+| escribir `/telegram` en la barra | menu numerado: registrar clave, ver estado, borrar |
+| crear el bot en `@BotFather` y pegar la clave | el TEO prueba la clave en el momento y avisa si no vale |
+| mandar `/start` al bot y despues `/telegram` (quien habla) | el TEO muestra el numero de TU chat, no hace falta saberlo de memoria |
+| mandar la pregunta al bot | corre en la maquina y responde en tu chat; el aviso "trabajando en eso: ..." sale en el mismo chat |
+| responder el menu de permisos en el propio chat | 1 esta vez, 2 en esta conversacion, 3 siempre, 4 no (el mismo menu de la pantalla) |
+
+Reglas que valen aqui:
+
+- Solo el dueno y los chats de la lista cerrada mandan. Sin dueno registrado el bot queda mudo.
+- Un sticker, una foto y una encuesta nunca se vuelven pedido.
+- La clave del bot vive en `~/.bgh/config.json` (permiso 600) y en la pantalla aparece solo
+  la mascara (ejemplo: `9266...X0`).
+- Una ventana lee el bot por vez (Telegram deja solo una). Si aparece "mas de una ventana
+  esta leyendo este bot", baja primero la otra ventana.
+- Sin ventana abierta nada peligroso corre: el pedido que necesita permiso queda parado
+  esperando tu respuesta en el chat por 5 minutos y despues es rechazado.
+
+El comando que mantiene el gateway encendido (el servicio del sistema lo llama solo):
+
+```bash
+.venv/bin/python -m bgh telegram          # enciende ahora (Ctrl+C para salir)
+.venv/bin/python -m bgh telegram --quem   # muestra quien hablo con el bot
+.venv/bin/python -m bgh telegram --status # dice si el servicio esta activo
+.venv/bin/python -m bgh telegram --parar  # apaga el servicio
+```
+
+## Routines marcadas (/schedule)
+
+Una routine es un pedido que el TEO corre solo en el horario, sin que tu estes frente a la
+pantalla. Intervalos posibles: 1min, 5min, 30min, 1h, 2h, 5h, 6h, 8h, 12h, 1x/dia, o hora
+marcada en el formato 07:30. Escribe `/schedule` en la barra para crear, listar, apagar o borrar.
+
+Quien marca la hora es el programador del propio sistema (timer de systemd en Linux,
+Task Scheduler en Windows, launchd en macOS); el TEO despierta cuando el sistema llama y
+corre el turno sin pantalla, sin tocar la conversacion que esta abierta en tu ventana.
+
 ## Seguridad (menu simple para el usuario)
 
 - Comando seguro: corre sin preguntar.
@@ -509,6 +553,9 @@ bgh/                paquete del agente
   tools/            run_command (interrumpible), run_python, read/write/search, web, memory,
                     skill, documento, recordatorio, gerar_imagem, perfil
   skills_default/   skills de fabrica (copiadas a ~/.bgh/skills en el setup)
+  headless.py       turno SIN PANTALLA (corre el pedido sin abrir ventana; sin permiso, lo peligroso se rechaza)
+  schedule/         routines marcadas (/schedule): agenda + programador del sistema + gatillo
+  telegram/         canal del telefono: bot, gateway residente, menu de permisos en el chat, servicio
 tests/test_smoke.py pruebas offline (sin modelo)
 pyproject.toml      empaquetado (wheel)
 build.sh            genera wheel + binario unico
@@ -541,11 +588,13 @@ Genera en dist/:
 
 - `docs/ARQUITETURA.md` - como funciona el TEO por dentro (modulos, seguridad, boton de parar, pruebas, empaquetado).
 - `docs/CHANGELOG.md` - lo que entrega cada version.
+- `docs/DESENVOLVIMENTO.md` - fuente unica de quien toca el codigo (estado medido, reglas, ciclo de release).
+- `docs/TEO_SPEC.md` - especificacion del sistema, hecha para reconstruir el TEO desde cero.
 
 ## Roadmap proxima ronda
 
 - Menu de permisos tambien en el modo no interactivo (cron/-q) con `--yes`.
-- Empaquetar para otras distribuciones (el binario `motor` se genera en la maquina destino).
+- Empaquetar para otras distribuciones (el binario `TEO` se genera en la maquina destino).
 
 ===============================================================================
 >>>>  LEE ESTO ANTES DE CERRAR LA PAGINA  <<<<
