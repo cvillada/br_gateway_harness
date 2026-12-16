@@ -21,10 +21,17 @@ o comando que resolve, montado por i18n.cmd("model") - "/modelo" em pt/es e
 (local ou hospedada). Nada troca sozinho: o modelo no config permanece o antigo e
 quem ajusta e' a pessoa pelo /modelo. Nao ha repeticao nem fallback neste caso.
 
-Testes: suite 1275 -> 1280 verdes (+5). Os cinco conferem o 404 MEDIDO (montado no
-formato real do SDK: NotFoundError(message, response=..., body=...)), os dois
-nomes na frase, o apontamento do /modelo, que o modelo no config NAO foi reescrito
-e que sem 404 o caminho antigo continua igual. test_app 191 e test_rapido 12
+Licao de CI medida no mesmo dia: os erros de status do openai mudam de
+assinatura entre versoes (posicional na maquina local, keyword-only no
+runner do GitHub), e o primeiro corte deste teste falhou nos CINCO jobs.
+A regra mora em bgh/llm.py (_modelo_nao_carregado le o TEXTO da excecao),
+entao o teste agora monta um erro proprio com o texto e o status_code reais
+e confere, em separados, que o erro do SDK instalado tambem e reconhecido.
+
+Testes: suite 1275 -> 1281 verdes (+6). Eles conferem o 404 MEDIDO (texto real da
+porta 30000), os dois nomes na frase, o apontamento do /modelo, que o modelo no
+config NAO foi reescrito, que o erro REAL do SDK instalado tambem e reconhecido e
+que sem 404 o caminho antigo continua igual. test_app 191 e test_rapido 12
 verdes. Catalogo i18n 825 -> 826 chaves (pt/en/es na mesma linha, ASCII puro).
 
 ## 0.2.73

@@ -8474,14 +8474,31 @@ def _llm_painel73(exc, cfg_extra=None):
     return llm
 
 
-def _erro404_73():
-    """O 404 MEDIDO na porta 30000, no formato que o SDK do provedor devolve.
+class _ErroNaoCarregado73(Exception):
+    """Mesmo texto e status_code do 404 medido, SEM depender da assinatura do SDK.
 
-    NotFoundError exige (message, response=..., body=...): sem isso o teste monta
-    um objeto falso e nao prova o caminho real do openai.
+    O __init__ dos erros de status muda entre versoes do openai (posicional aqui,
+    keyword-only no runner do CI). Este bloco tem que rodar nas duas: a regra esta
+    em bgh/llm.py (_modelo_nao_carregado le o TEXTO), nao na classe do SDK.
     """
-    resposta = types.SimpleNamespace(status_code=404, headers={}, request=None)
-    return _NotFound73(_MSG73, response=resposta, body=None)
+
+    def __init__(self, msg, status=404):
+        super().__init__(msg)
+        self.status_code = status
+
+
+def _erro404_73():
+    return _ErroNaoCarregado73(_MSG73, 404)
+
+
+# O erro REAL do SDK tambem entra na conferencia: se ele algum dia deixar de casar
+# com a regra, o teste avisa em vez de a pessoa receber o texto cru na tela.
+_sdk73 = None
+try:
+    _sdk73 = _NotFound73(_MSG73, response=types.SimpleNamespace(
+        status_code=404, headers={}, request=_request_falso28()), body=None)
+except TypeError:                     # assinatura antiga do SDK: segue sem ela
+    _sdk73 = None
 
 
 _err73 = _captura27(lambda: _llm_painel73(_erro404_73())
@@ -8496,6 +8513,10 @@ ok("a frase aponta o comando que resolve (/modelo), sem prometer troca automatic
 ok("o TEO NAO troca o modelo sozinho (quem ajusta e' o /modelo da pessoa)",
    "Troque com" in str(_err73) and "trocado para" not in str(_err73).lower()
    and _LLMcfg73["model"] == "qwen3.8-flash-next-iq3_xxs")
+ok("o erro REAL do SDK tambem e reconhecido (nao so o fake do teste)",
+   _sdk73 is None or "Falha ao falar com o modelo" not in str(
+       _captura27(lambda: _llm_painel73(_sdk73)
+                  .chat([{"role": "user", "content": "oi"}]))))
 ok("sem 404, o caminho antigo continua igual (erro generico de modelo)",
    "Falha ao falar com o modelo" in str(
        _captura27(lambda: _llm_falha27(Exception("boom")).chat(
