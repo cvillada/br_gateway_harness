@@ -13,10 +13,17 @@ Write-Host "Idioma / Language / Idioma: 1) Portugues  2) English  3) Espanol"
 $opcaoIdioma = Read-Host "Opcao [1]"
 $idioma = switch ($opcaoIdioma) { "2" { "en" } "3" { "es" } default { "pt" } }
 
+# POR QUE NAO USAMOS O TEO.exe: o Windows Defender marca o empacotamento
+# PyInstaller --onefile como 'Trojan:Win32/Wacatac.B!ml' (medido 16/12/2026, hash
+# 5316992a...ec72). O wheel e um zip de Python puro: nao dispara essa deteccao e
+# roda no proprio python da pessoa. Por isso a rota oficial do Windows e esta aqui.
+
 Write-Host "Procurando a versao mais recente do TEO..."
 $rel = Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest" -TimeoutSec 30
 $whl = $rel.assets | Where-Object { $_.name -like "bgh_motor-*.whl" } | Select-Object -First 1
 if (-not $whl) { throw "Nao encontrei arquivo .whl no Release mais novo." }
+
+Write-Host ("Versao: " + $rel.tag_name + " | arquivo: " + $whl.name)
 
 $dir = Join-Path $env:USERPROFILE "TEO"
 New-Item -ItemType Directory -Force -Path $dir | Out-Null

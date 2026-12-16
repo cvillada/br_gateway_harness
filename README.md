@@ -150,6 +150,13 @@ Ou o metodo manual com venv (copiando o wheel para `~/TEO`), igual ao do macOS a
 
 ### Sem Python (qualquer sistema)
 
+Aviso medido dia 16/12/2026: o `TEO.exe` cai na detecao heuristica do Windows
+Defender (`Trojan:Win32/Wacatac.B!ml`) por causa do empacotamento PyInstaller
+--onefile, nao por codigo malicioso. Quem estiver com esse alarme use a rota do
+`INSTALAR_TEO.bat` (Python puro, wheel = zip): ela nao dispara a deteccao.
+O hash do arquivo que ficou quarentenado na v0.2.75 e
+`5316992a4879eccdba0fa78549c2b798ffe2e0a32af7bca4c2f599de6a2e72ec`.
+
 Cada Release traz o binario pronto do seu sistema: `TEO.exe` (Windows),
 `TEO-macos` (macOS, para Macs com chip Apple - M1, M2, M3, M4) e `TEO` (Linux).
 Na v0.2.69 os nomes antigos (`motor.exe`, `motor-macos`, `motor`) continuam anexados
