@@ -3,7 +3,10 @@
 Fluxo de UM ciclo:
   ler_updates (long polling, o servidor segura a conexao)
     -> decidir (quem pode mandar; o resto e ignorado antes de executar)
-      -> run_once (a MESMA Agent do TEO, sem abrir janela)
+      -> comando da barra? (/ajuda, /help, /ayuda): o gateway responde na hora,
+         com a MESMA tabela de comandos que a tela usa (i18n.help_table)
+      -> run_once (a MESMA Agent do TEO, sem abrir janela), com o chat mostrando
+         "Digitando..." enquanto o turno anda
         -> enviar (a resposta volta no mesmo chat, em partes)
 
 Seguranca (nada aqui depende de boa vontade de quem manda):
@@ -20,6 +23,7 @@ suite cobre o comportamento inteiro sem internet e sem modelo.
 from __future__ import annotations
 
 import argparse
+import threading
 import time
 
 from ..i18n import t
@@ -141,6 +145,14 @@ def ciclo(cfg: dict, ler=None, enviar=None, executar=None) -> str:
         if escolha["acao"] != "roda":
             continue
         chat_id = escolha["chat_id"]
+        local = canal_mod.resposta_de_comando(escolha["pedido"])
+        if local is not None:
+            # Comando da barra (/ajuda, /help, /ayuda): o gateway responde na hora.
+            # Nao vai ao modelo: sem isso a pessoa recebia um palpite do LLM no
+            # lugar da lista, que e' o que ela pediu.
+            manda(cfg, chat_id, local)
+            feitos += 1
+            continue
         try:
             resposta = roda(cfg, chat_id, escolha["pedido"])
         except Exception as exc:  # noqa: BLE001 - o gateway nunca morre por turno
@@ -324,10 +336,57 @@ def _executar_padrao(cfg: dict, chat_id: str, pedido: str) -> str:
             posicao["progresso"] += 1
             bot_mod.enviar(cfg, chat_id, t("tg.trabalhando", nome=str(nome)))
     posicao["progresso"] = 0
+    indicador = _IndicadorDigitando(cfg, chat_id)
+    indicador.abrir()          # o topo do chat mexe na hora que o pedido comeca
+    indicador.manter()         # e continua mexendo enquanto o turno anda
     try:
         return run_once(cfg, pedido, ask=ask, on_event=progresso)
     finally:
+        indicador.fechar()     # acabou o turno: para de renovar (gateway ocioso)
         _limpar_respostas()
+
+
+class _IndicadorDigitando:
+    """Mantem o "Digitando..." do chat aceso DURANTE o turno.
+
+    O Telegram apaga o indicador sozinho em cerca de 5 segundos. Renovar so'
+    quando uma ferramenta roda nao bastava: pergunta simples (o caso que a pessoa
+    relatou - topo morto e resposta do nada) nao gera evento nenhum, entao a
+    renovacao vem do TEMPO, numa rosca curta que morre quando o turno acaba.
+    Fora do turno nada roda: o gateway segue ocioso como sempre foi.
+    """
+
+    def __init__(self, cfg: dict, chat_id: str, intervalo_s: float | None = None):
+        self._cfg = cfg
+        self._chat_id = str(chat_id)
+        self._intervalo = float(intervalo_s if intervalo_s is not None
+                                else bot_mod._DIGITANDO_RENOVA_S)
+        self._parou = threading.Event()
+        self._rosca: threading.Thread | None = None
+
+    def abrir(self) -> tuple[bool, str]:
+        """O primeiro aviso: o topo mexe assim que o pedido comeca."""
+        return bot_mod.digitando(self._cfg, self._chat_id)
+
+    def manter(self) -> None:
+        """Renova por tempo enquanto o turno dura (rosca daemon, nunca bloqueia)."""
+        if self._rosca is not None:
+            return
+        self._rosca = threading.Thread(target=self._renovar, daemon=True)
+        self._rosca.start()
+
+    def _renovar(self) -> None:
+        # Event.wait devolve True quando o turno mandou parar: sem reloginho local.
+        while not self._parou.wait(self._intervalo):
+            bot_mod.digitando(self._cfg, self._chat_id)
+
+    def fechar(self) -> None:
+        """Desliga a renovacao e espera a rosca sair (o gateway nao deixa sobra)."""
+        self._parou.set()
+        rosca = self._rosca
+        if rosca is not None and rosca.is_alive():
+            rosca.join(timeout=3)
+        self._rosca = None
 
 
 def rodar_gatilho(argv=None) -> int:

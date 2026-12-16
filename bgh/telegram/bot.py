@@ -150,6 +150,38 @@ def enviar(cfg: dict, chat_id: str, texto: str) -> tuple[bool, str]:
     return True, str(total) + " parte(s) enviada(s)"
 
 
+# ---------------------------------------------------------------------------
+# O indicador "Digitando..." no topo do chat
+# ---------------------------------------------------------------------------
+# O Telegram mostra "Digitando..." por cerca de 5 segundos e depois apaga sozinho.
+# Sem renovaao, um turno de 30 segundos ficava com o topo morto e a resposta
+# surgia do nada (o que o dono relatou). Quem renova e o gateway: a cada
+# ferramenta que o turno executa e, no minimo, a cada _DIGITANDO_RENOVA_S.
+_DIGITANDO_RENOVA_S = 4
+
+
+def digitando(cfg: dict, chat_id: str) -> tuple[bool, str]:
+    """Manda o 'Digitando...' no chat. Nunca lanca: falha de rede vira aviso curto.
+
+    Devolve (True, '') quando o indicador chegou. False significa apenas que o
+    indicador nao apareceu - o pedido continua rodando do mesmo jeito.
+    """
+    token = str(cfg.get("telegram_bot_token") or "").strip()
+    if not token:
+        return False, t("tg.sem_chave")
+    try:
+        resposta = requests.post(_base(cfg) + "sendChatAction",
+                                 data={"chat_id": str(chat_id), "action": "typing"},
+                                 timeout=_TIMEOUT_REDE)
+        resposta.raise_for_status()
+        corpo = resposta.json()
+    except Exception as exc:  # noqa: BLE001 - indicador e apoio, nunca derruba o turno
+        return False, _motivo_curto(exc, token)
+    if not corpo.get("ok"):
+        return False, _motivo_curto(corpo.get("description") or "recusado", token)
+    return True, ""
+
+
 def testar_conexao(cfg: dict) -> tuple[str, str]:
     """getMeu: confirma a chave e devolve o NOME do bot (a pessoa reconhece o dela)."""
     token = str(cfg.get("telegram_bot_token") or "").strip()

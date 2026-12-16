@@ -385,7 +385,8 @@ lejos (mirar una carpeta, buscar un archivo, mandar un aviso) sin abrir la termi
 | escribir `/telegram` en la barra | menu numerado: registrar clave, ver estado, borrar |
 | crear el bot en `@BotFather` y pegar la clave | el TEO prueba la clave en el momento y avisa si no vale |
 | mandar `/start` al bot y despues `/telegram` (quien habla) | el TEO muestra el numero de TU chat, no hace falta saberlo de memoria |
-| mandar la pregunta al bot | corre en la maquina y responde en tu chat; el aviso "trabajando en eso: ..." sale en el mismo chat |
+| mandar la pregunta al bot | corre en la maquina y responde en tu chat; arriba del chat aparece "escribiendo..." mientras dura el turno y el aviso "trabajando en eso: ..." sale en el mismo chat |
+| escribir `/ayuda` (o `/help`, `/ajuda`) o solo la barra `/` | el gateway devuelve la lista de comandos EN EL MOMENTO, en el chat: son los MISMOS comandos de la pantalla, sin pasar por el modelo |
 | responder el menu de permisos en el propio chat | 1 esta vez, 2 en esta conversacion, 3 siempre, 4 no (el mismo menu de la pantalla) |
 
 Reglas que valen aqui:

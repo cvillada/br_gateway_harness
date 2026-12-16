@@ -6,6 +6,7 @@ da para testar sem rede e que o gateway usa para decidir.
 
 from __future__ import annotations
 
+from .. import i18n
 from ..comandos_barra import build_approval_options, parse_approval_choice
 from ..i18n import t
 
@@ -99,3 +100,63 @@ def partes_de(texto: str) -> list[str]:
     if restante:
         partes.append(restante)
     return partes
+
+
+# ---------------------------------------------------------------------------
+# O que o CHAT resolve sozinho (sem chamar o modelo)
+# ---------------------------------------------------------------------------
+# Regra anti-bagunca (pedido do dono em 16/12): existe UMA tabela de comandos,
+# a HELP_SECTIONS de bgh/i18n.py, que a tela fixa, a webapp e o Telegram usam.
+# Nada aqui monta uma lista paralela: o que muda e que o chat nao tem teclado,
+# entao as linhas de gesto (Ctrl+C, F2, roda do mouse) nao entram na ajuda dele.
+
+def linhas_da_ajuda() -> list[str]:
+    """Os comandos, montados da MESMA tabela que a tela desenha (i18n.help_table).
+
+    Anti-bagunca: nao existe lista paralela do Telegram. A unica triagem e' por
+    natureza da linha:
+    - linha que nao comeca com "/" e gesto de teclado (CTRL+C, F2, Ctrl+J, roda):
+      no chat do telefone nao existe teclado, entao ela sai;
+    - o grupo "atalhos rapidos" (a barra que abre menu com setas, /ls de pasta) e
+      naveguacao da TELA e vira ruído no telefone: o proprio /ajuda faz no chat o
+      que a barra faz na tela, entao o grupo todo sai.
+    """
+    atalhos_tela = i18n.t("help.h.quick")
+    linhas: list[str] = []
+    for cabecalho, pares in i18n.help_table():
+        if cabecalho == atalhos_tela:
+            continue
+        alvos = [(c, d) for c, d in pares if str(c).startswith("/")]
+        if not alvos:
+            continue
+        linhas.append(cabecalho)
+        largura = max(len(str(c)) for c, _ in alvos) + 1
+        for comando, descricao in alvos:
+            linhas.append((str(comando).ljust(largura) + str(descricao)).rstrip())
+    return linhas
+
+
+def ajuda_do_chat() -> str:
+    """A lista pronta para o chat, com a nota do que ainda so' a tela faz."""
+    linhas = linhas_da_ajuda()
+    linhas.append("")
+    linhas.append(t("tg.ajuda.nota"))
+    return chr(10).join(linhas)
+
+
+def resposta_de_comando(pedido: str) -> str | None:
+    """Texto que o gateway devolve na hora, ou None (ai o pedido vai ao modelo).
+
+    Reconhece pelo MESMO i18n.canon da barra: /ajuda, /help e /ayuda sao o mesmo
+    comando em qualquer idioma de tela (quem troca de idioma nao perde os dedos).
+    """
+    texto = str(pedido or "").strip()
+    if not texto.startswith("/"):
+        return None
+    primeiro = texto[1:].split()[0].lower() if len(texto) > 1 else ""
+    if not primeiro:
+        # So' a barra: na tela isso abre o menu; no chat devolve a mesma lista.
+        return ajuda_do_chat()
+    if i18n.canon(primeiro) == "help":
+        return ajuda_do_chat()
+    return None

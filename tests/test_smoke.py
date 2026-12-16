@@ -8125,6 +8125,186 @@ ok("o timer do /schedule tambem diz de onde importar o pacote",
    "WorkingDirectory=" in __import__("bgh.schedule.instalar", fromlist=["x"])
    ._unit_service({"id": "zz", "intervalo": "1h", "hora": "04:30"}))
 
+# ---------- 0.2.72 (emenda): /ajuda no chat + "Digitando..." no topo ---------
+# O dono mediu os dois bugs no telefone dele: "/ajuda nao lista os comandos" e
+# "no topo nao aparece Digitando..., fica morto e do nada aparece a resposta".
+# Regra dele contra bagunca: UMA tabela de comandos (i18n.help_table) para a
+# tela, a webapp e o chat - o gateway so' deixa de mandar a barra ao modelo.
+import bgh.i18n as _i18n_aj
+from bgh.telegram import canal as _tg_canal
+
+for _idioma_aj in ("pt", "en", "es"):
+    _i18n_aj.set_lang(_idioma_aj)
+    _txt_aj = _tg_canal.ajuda_do_chat()
+    _partes_aj = _tg_canal.partes_de(_txt_aj)
+    ok("ajuda do chat em %s CABE no limite do Telegram (%d caracteres por parte)"
+       % (_idioma_aj, _tg_canal.LIMITE_MENSAGEM),
+       len(_txt_aj) > 1500 and all(len(pt) <= _tg_canal.LIMITE_MENSAGEM
+                                   for pt in _partes_aj))
+    ok("ajuda do chat em %s lista os COMANDOS (o que faltava no telefone)" % _idioma_aj,
+       any(comando in _txt_aj for comando in ("/doctor", "/telegram", "/schedule"))
+       or any(comando in _txt_aj for comando in ("/ayuda", "/telegram", "/agenda")))
+    ok("ajuda do chat em %s NAO promete gesto de teclado que o chat nao tem" % _idioma_aj,
+       "CTRL+C" not in _txt_aj.split("Neste chat")[0].split("En este chat")[0]
+       .split("In this chat")[0]
+       and "F2" not in _txt_aj.splitlines()[0])
+
+_i18n_aj.set_lang("pt")
+_ok_aj = _tg_canal.ajuda_do_chat()
+ok("a ajuda do chat sai da MESMA tabela da tela (nenhuma lista paralela do Telegram)",
+   all(comando in _ok_aj for comando, _desc in _i18n_aj.help_table()[4][1]))
+ok("a ajuda do chat nao traz o menu de barra com setas nem o /ls de pasta (coisa de tela)",
+   "com as setas" not in _ok_aj and "/ls" not in _ok_aj)
+ok("a ajuda do chat avisa, nos tres idiomas, o que so' a tela faz",
+   all(str(s).strip() for s in _i18n_aj.TEXTS["tg.ajuda.nota"])
+   and "tecla" in _ok_aj.lower())
+
+ok("/ajuda e tratado como COMANDO (devolve texto na hora, nao vai ao modelo)",
+   _tg_canal.resposta_de_comando("/ajuda") == _ok_aj)
+ok("os apelidos dos tres idiomas valem no chat (/help, /ayuda, /AJUDA)",
+   _tg_canal.resposta_de_comando("/help") == _ok_aj
+   and _tg_canal.resposta_de_comando("/ayuda") == _ok_aj
+   and _tg_canal.resposta_de_comando("/AJUDA") == _ok_aj)
+ok("barra sozinha no chat devolve a mesma lista (e o que a barra faz na tela)",
+   _tg_canal.resposta_de_comando("/") == _ok_aj)
+ok("pergunta normal NAO e comando (Continua indo ao modelo)",
+   _tg_canal.resposta_de_comando("quanto esta o dolar") is None
+   and _tg_canal.resposta_de_comando("") is None)
+ok("comando que o chat ainda nao executa devolve None (o TEO nao finge que rodou)",
+   _tg_canal.resposta_de_comando("/modelo") is None)
+
+# o ciclo: /ajuda NUNCA chega ao agente; a lista volta no mesmo chat
+_rodados_aj: list = []
+_enviados_aj: list = []
+
+
+def _executar_aj(cfg, chat_id, pedido):
+    _rodados_aj.append((chat_id, pedido))
+    return "palpite do modelo sobre /ajuda"
+
+
+def _mandar_aj(cfg, chat_id, texto):
+    _enviados_aj.append((chat_id, str(texto)))
+    return True, "ok"
+
+
+_res_aj = _tg_gw.ciclo(_cfg_gw, ler=lambda cfg: ([_up("111", "/ajuda")], ""),
+                       enviar=_mandar_aj, executar=_executar_aj)
+ok("no Telegram, /ajuda NAO e entregue ao modelo (antes virava palpite)",
+   _rodados_aj == [])
+ok("no Telegram, /ajuda devolve a LISTA no mesmo chat que pediu",
+   len(_enviados_aj) == 1 and _enviados_aj[0][0] == "111"
+   and "/doctor" in _enviados_aj[0][1])
+ok("a lista longa chega INTEIRA no chat (em partes, sem cortar o fim)",
+   all("/" in parte for parte in _tg_canal.partes_de(_enviados_aj[0][1])))
+
+_rodados_aj.clear()
+_enviados_aj.clear()
+_res_aj2 = _tg_gw.ciclo(_cfg_gw, ler=lambda cfg: ([_up("999", "/ajuda")], ""),
+                        enviar=_mandar_aj, executar=_executar_aj)
+ok("chat que NAO e o dono nao recebe nada, nem a ajuda (falha fechada)",
+   _enviados_aj == [] and _rodados_aj == [])
+
+# ---- o indicador "Digitando..." (sendChatAction) ----
+_rq_dig = _RequestsFake([_RespostaFake({"ok": True})])
+_orig_req_dig = _tg_bot.requests
+try:
+    _tg_bot.requests = _rq_dig
+    _ok_dig, _aviso_dig = _tg_bot.digitando(_CFG_HTTPTG, "111")
+    ok("o TEO manda sendChatAction typing no chat que pediu (o 'Digitando...' do topo)",
+       _ok_dig is True and _aviso_dig == ""
+       and _rq_dig.posts and "sendChatAction" in _rq_dig.posts[0][0]
+       and _rq_dig.posts[0][1].get("action") == "typing"
+       and _rq_dig.posts[0][1].get("chat_id") == "111")
+finally:
+    _tg_bot.requests = _orig_req_dig
+
+_rq_dig_ruim = _RequestsFake([_RespostaHTTPFake({"ok": False,
+                                                 "description": "chat nao encontrado"},
+                                                400)])
+_orig_req_dig2 = _tg_bot.requests
+try:
+    _tg_bot.requests = _rq_dig_ruim
+    _ok_dig2, _aviso_dig2 = _tg_bot.digitando(_CFG_HTTPTG, "111")
+    ok("se o indicador falha, o pedido NAO para (devolve False e motivo curto)",
+       _ok_dig2 is False and bool(_aviso_dig2))
+    ok("o aviso do indicador tambem nao expoe a chave do bot",
+       _TOKEN_PROVA not in _aviso_dig2 and "/bot" not in _aviso_dig2)
+finally:
+    _tg_bot.requests = _orig_req_dig2
+
+# ---- o indicador fica aceso DURANTE o turno e para quando o turno acaba ----
+_dig_calls: list[str] = []
+
+
+def _digitando_contado(cfg, chat_id):
+    _dig_calls.append(str(chat_id))
+    return True, ""
+
+
+_orig_digitando = _tg_bot.digitando
+_orig_run_ind = __import__("bgh.headless", fromlist=["run_once"]).run_once
+_orig_enviar_ind = _tg_bot.enviar
+_orig_renova_ind = _tg_bot._DIGITANDO_RENOVA_S   # encurtado so' neste teste
+
+
+def _run_lento(cfg, pedido, llm=None, ask=None, on_event=None):
+    import time as _t_ind
+    if callable(on_event):
+        on_event("web_search", "{}")     # uma ferramenta no meio do turno
+    _t_ind.sleep(0.35)
+    return "resposta depois de um turno lento"
+
+
+try:
+    _tg_bot.digitando = _digitando_contado
+    _tg_bot.enviar = lambda c, cid, txt: (True, "ok")
+    _tg_bot._DIGITANDO_RENOVA_S = 0.10
+    __import__("bgh.headless", fromlist=["run_once"]).run_once = _run_lento
+    _res_ind = _tg_gw._executar_padrao(_CFG_HTTPTG, "111", "liste Downloads")
+    _chamadas_durante = len(_dig_calls)
+    _renova_usada = _tg_bot._DIGITANDO_RENOVA_S
+finally:
+    _tg_bot.digitando = _orig_digitando
+    _tg_bot.enviar = _orig_enviar_ind
+    _tg_bot._DIGITANDO_RENOVA_S = _orig_renova_ind
+    __import__("bgh.headless", fromlist=["run_once"]).run_once = _orig_run_ind
+
+ok("o pedido do Telegram ABRE o 'Digitando...' antes de o turno comecar",
+   _chamadas_durante >= 1 and all(c == "111" for c in _dig_calls))
+ok("o indicador continua sendo renovado enquanto o turno anda (topo nao fica morto)",
+   _chamadas_durante >= 2)
+ok("a resposta final chega igual (o indicador e apoio, nao muda o turno)",
+   _res_ind == "resposta depois de um turno lento")
+
+import time as _t_fim_ind
+_t_fim_ind.sleep(_renova_usada + 0.6)
+ok("acabou o turno, o indicador PARA de renovar (o gateway volta a ficar ocioso)",
+   len(_dig_calls) == _chamadas_durante)
+
+ok("a renovacao real e mais curta que os ~5 s que o Telegram mantem o indicador",
+   0 < _orig_renova_ind <= 5)
+
+_base_ind = len(_dig_calls)
+try:
+    # O fake volta aqui: a roscA testada NAO sai para a internet.
+    _tg_bot.digitando = _digitando_contado
+    _ok_ind = _tg_gw._IndicadorDigitando(_CFG_HTTPTG, "111", intervalo_s=0.15)
+    _ok_ind.abrir()
+    _ok_ind.manter()
+    import time as _t_ind_roca
+    _t_ind_roca.sleep(0.52)
+    _ok_ind.fechar()
+    _fim_ind = len(_dig_calls)
+    _t_ind_roca.sleep(0.45)
+finally:
+    _tg_bot.digitando = _orig_digitando
+
+ok("a rosca do indicador renova pelo TEMPO (pergunta simples sem ferramenta tambem mexe)",
+   _fim_ind - _base_ind >= 4)
+ok("fechar derruba a rosca (nenhum reloginho fica vivo no gateway)",
+   len(_dig_calls) == _fim_ind)
+
 # ---------- versao e changelog andam juntos (evita bump sem nota) -----------
 from bgh import __version__ as _ver316e
 

@@ -1,3 +1,40 @@
+## 0.2.73
+
+O chat do telefone deixa de ficar mudo. Dois buracos medidos no uso real do gateway
+(16/12/2026): o "/ajuda" nao listava nada e o topo do chat ficava morto enquanto o
+turno andava, com a resposta surgindo "do nada".
+
+Comando da barra tratado como COMANDO (bgh/telegram/canal.py, +61 linhas):
+resposta_de_comando() reconhece /ajuda, /help e /ayuda pelo MESMO i18n.canon da
+barra da tela, e a barra sozinha devolve a mesma lista. Antes, "/ajuda" caia em
+decidir() como {"acao": "roda", "pedido": "/ajuda"} e virava palpite do modelo.
+ajuda_do_chat() monta a lista a partir da MESMA i18n.help_table() da tela: nao
+existe segunda tabela nem segundo parser de comandos no canal (regra da pessoa).
+Da tabela saem os itens que so' a tela faz (gesto de teclado CTRL+C, ESC, F2,
+roda do mouse e menu de arquivo com setas); tg.ajuda.nota, nos 3 idiomas, avisa
+o que continua existindo apenas na tela. Tamanho medido: pt 4792 / en 4739 /
+es 5005 caracteres, cortados em 2 partes cada, maior parte 4085/4060/4054 -
+todas dentro do limite de 4096 do Telegram.
+
+"Digitando..." vivo durante o turno (bot.py +32, gateway.py +61): digitando()
+chama sendChatAction action=typing e nunca lanca excecao (falha de indicador nao
+derruba o pedido, e o aviso nao expoe a chave). O Telegram apaga o indicador em
+~5 s, entao _IndicadorDigitando renova por TEMPO a cada 4 s
+(_DIGITANDO_RENOVA_S) numa rosca daemon com threading.Event: abrir() no inicio
+do turno, manter() enquanto ele dura, fechar() derruba a rosca e join(timeout=3)
+- nenhum reloginho fica vivo e o gateway volta a ficar ocioso. Renovar so' quando
+uma ferramenta rodava nao bastava: pergunta simples sem ferramenta nao gera
+evento nenhum (era exatamente o caso relatado).
+
+Nada aqui muda seguranca: chat fora da lista fechada continua sem receber nada,
+nem a ajuda.
+
+Testes: suite 1244 -> 1275 verdes (+31), test_app 191 e test_rapido 12 verdes.
+Suite roda com BGH_TESTE=1 (nenhum servico do SO criado). Catalogo i18n 823 ->
+825 chaves (pt/en/es na mesma linha, ASCII puro). Docs: secao do Telegram nos 3
+READMEs ganhou as duas linhas novas ("Digitando..." e /ajuda no chat) e a
+contagem da suite passou a 1275.
+
 ## 0.2.72
 
 Tres canais, um core. O TEO deixa de existir so na tela: ganha modo sem tela,

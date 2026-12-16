@@ -376,7 +376,8 @@ maquina e devolve a resposta no MESMO chat que pediu. Serve para pedir algo de l
 | digitar `/telegram` na barra | menu numerado: cadastrar chave, ver estado, apagar |
 | criar o bot no `@BotFather` e colar a chave | o TEO testa a chave na hora e avisa se ela nao vale |
 | mandar `/start` no bot e depois `/telegram` (quem fala) | o TEO mostra o numero do SEU chat, voce nao precisa saber de cor |
-| mandar a pergunta no bot | ele roda na maquina e responde no seu chat; o aviso "trabalhando nisso: ..." sai no mesmo chat |
+| mandar a pergunta no bot | ele roda na maquina e responde no seu chat; o topo do chat mostra "Digitando..." enquanto o turno anda e o aviso "trabalhando nisso: ..." sai no mesmo chat |
+| mandar `/ajuda` (ou `/help`, `/ayuda`) ou so' a barra `/` | o gateway devolve a lista de comandos NA HORA, no chat: sao os MESMOS comandos da tela, sem passar pelo modelo |
 | responder o menu de licenca no proprio chat | 1 desta vez, 2 nesta conversa, 3 sempre, 4 nao (o mesmo menu da tela) |
 
 Regras que valem aqui:
@@ -566,7 +567,7 @@ Estado do usuario fica todo em `~/.bgh/` (config.json 600, memory.db, skills/, s
 ## Testes
 
 ```bash
-.venv/bin/python tests/test_smoke.py   # 1244 verificacoes offline (FakeLLM, sem rede)
+.venv/bin/python tests/test_smoke.py   # 1275 verificacoes offline (FakeLLM, sem rede)
 .venv/bin/python tests/test_app.py     # tela do navegador (socket/loopback)
 .venv/bin/python tests/test_rapido.py  # checagens de abertura em 0.3s
 ```

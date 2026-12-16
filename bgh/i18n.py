@@ -3403,6 +3403,19 @@ APP = {
     "tg.sem_texto": ("(o TEO terminou sem texto)",
                      "(TEO finished without text)",
                      "(el TEO termino sin texto)"),
+    # Ajuda do chat do telefone: os comandos vinha da MESMA tabela da tela
+    # (i18n.help_table); esta nota e a unica frase propria do canal, porque no
+    # chat nao existe teclado - o que e gesto (Ctrl+C, F2, roda) fica na tela.
+    "tg.ajuda.nota": ("Neste chat: mande a pergunta normal ou /ajuda. Os gestos de "
+                      "teclado (CTRL+C, ESC, F2, roda do mouse) e os menus de arquivo "
+                      "existem so' na tela do TEO.",
+                      "In this chat: send the normal question or /ajuda. Keyboard "
+                      "gestures (CTRL+C, ESC, F2, mouse wheel) and file menus exist "
+                      "only on the TEO screen.",
+                      "En este chat: envie la pregunta normal o /ayuda. Los gestos de "
+                      "teclado (CTRL+C, ESC, F2, rueda del mouse) y los menus de "
+                      "archivo existen solo en la pantalla del TEO."),
+    "tg.status.titulo": ("estado do canal", "channel status", "estado del canal"),
     "cmd.agenda.uso": ("esta tela nao tem menu numerado: use /schedule listar "
                        "para ver as rotinas e /schedule apagar <id> para tirar uma",
                        "this screen has no numbered menu: use /schedule list to see "

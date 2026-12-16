@@ -383,7 +383,8 @@ afar (check a folder, find a file, send a notice) without opening the terminal.
 | type `/telegram` in the bar | numeric menu: register key, see state, delete |
 | create the bot at `@BotFather` and paste the key | TEO tests the key right away and says if it is not valid |
 | send `/start` to the bot, then `/telegram` (who talks) | TEO shows the number of YOUR chat, you do not need to know it by heart |
-| send the question to the bot | it runs on the machine and answers in your chat; the notice "working on it: ..." goes to the same chat |
+| send the question to the bot | it runs on the machine and answers in your chat; the top of the chat shows "typing..." while the turn runs and the notice "working on it: ..." goes to the same chat |
+| type `/ajuda` (or `/help`, `/ayuda`) or just the bar `/` | the gateway sends the command list back RIGHT AWAY, in the chat: those are the SAME commands as on screen, without going through the model |
 | answer the permission menu in the chat itself | 1 this time, 2 in this conversation, 3 always, 4 no (the same menu as on screen) |
 
 Rules that apply here:
