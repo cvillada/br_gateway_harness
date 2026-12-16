@@ -382,7 +382,7 @@ lejos (mirar una carpeta, buscar un archivo, mandar un aviso) sin abrir la termi
 
 | Que haces | Que pasa |
 |-----------|----------|
-| escribir `/telegram` en la barra | menu numerado: registrar clave, ver estado, borrar |
+| escribir `/telegram` en la barra | menu numerado con 4 opciones: registrar clave, ver estado, ENCENDER DE NUEVO, borrar |
 | crear el bot en `@BotFather` y pegar la clave | el TEO prueba la clave en el momento y avisa si no vale |
 | mandar `/start` al bot y despues `/telegram` (quien habla) | el TEO muestra el numero de TU chat, no hace falta saberlo de memoria |
 | mandar la pregunta al bot | corre en la maquina y responde en tu chat; arriba del chat aparece "escribiendo..." mientras dura el turno y el aviso "trabajando en eso: ..." sale en el mismo chat |
@@ -395,6 +395,12 @@ Reglas que valen aqui:
 - Un sticker, una foto y una encuesta nunca se vuelven pedido.
 - La clave del bot vive en `~/.bgh/config.json` (permiso 600) y en la pantalla aparece solo
   la mascara (ejemplo: `9266...X0`).
+- El gateway RELEE `~/.bgh/config.json` cada ciclo: cambiar de modelo desde el
+  panel no exige reinicio a mano; la siguiente pregunta ya sale con el nuevo y el
+  dueno recibe UN aviso corto en el chat.
+- Cambiar el codigo del TEO exige encenderlo otra vez: usa la opcion ENCENDER DE
+  NUEVO del `/telegram`. Sin eso el gateway sigue con el codigo viejo hasta el
+  proximo inicio.
 - Una ventana lee el bot por vez (Telegram deja solo una). Si aparece "mas de una ventana
   esta leyendo este bot", baja primero la otra ventana.
 - Sin ventana abierta nada peligroso corre: el pedido que necesita permiso queda parado

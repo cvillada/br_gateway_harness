@@ -116,6 +116,38 @@ def _esperar_resposta_do_dono(cfg: dict, chat_id: str) -> str | None:
     return None
 
 
+def cfg_para_ciclo() -> dict:
+    """O config LIDO DO DISCO neste momento (nao o dict guardado na abertura).
+
+    Motivo medido em 16/12/2026: quem troca de modelo pelo painel nao tem python
+    na maquina para reiniciar o gateway na mao. Reler a cada ciclo faz a troca pegar
+    sozinha no proximo pedido. Se o disco estiver ilegivel no meio, devolve o que ja
+    se tem em vez de matar o gateway (falha fechada, nunca roda com config vazio).
+    """
+    try:
+        novo = load_config_tg()
+    except Exception:  # noqa: BLE001 - config quebrado momentaneo nao derruba o servico
+        return {}
+    return novo if esta_configurado(novo) else {}
+
+
+def troca_de_servidor(antes: dict, depois: dict) -> str:
+    """Aviso curto quando base_url ou model mudaram ('' quando nada mudou).
+
+    Comparado par a par: trocar o idioma ou qualquer outro campo NAO avisa, senao
+    o chat receberia ruido a cada ciclo.
+    """
+    if not antes or not depois:
+        return ""
+    servidor_antes = (str(antes.get("base_url", "") or "").strip(),
+                      str(antes.get("model", "") or "").strip())
+    servidor_agora = (str(depois.get("base_url", "") or "").strip(),
+                      str(depois.get("model", "") or "").strip())
+    if servidor_antes == servidor_agora:
+        return ""
+    return t("tg.troca_servidor", model=servidor_agora[1], url=servidor_agora[0])
+
+
 def ciclo(cfg: dict, ler=None, enviar=None, executar=None) -> str:
     """Um ciclo do gateway. Devolve um resumo curto para o log.
 
@@ -413,7 +445,26 @@ def rodar_gatilho(argv=None) -> int:
         print(ciclo(cfg))
         return 0
     while True:
+        # Relê o config a cada ciclo (medido 16/12/2026): quem troca de modelo pelo
+        # painel nao tem python na maquina para reiniciar na mao. A troca pega no
+        # proximo pedido e vira UM aviso curto no chat dos chats da lista fechada.
+        agora = cfg_para_ciclo()
+        if agora and not esta_configurado(agora):
+            print(t("tg.nao_configurado"), flush=True)
+            time.sleep(max(1, args.pausa))
+            continue
+        aviso_troca = ""
+        if agora and esta_configurado(agora):
+            aviso_troca = troca_de_servidor(cfg, agora)
+            cfg = agora
+        else:
+            aviso_troca = ""   # disco ilegivel: segue com o ultimo bom config
         print(ciclo(cfg), flush=True)
+        if aviso_troca:
+            try:
+                bot_mod.enviar(cfg, str(cfg.get("telegram_owner_chat_id")), aviso_troca)
+            except Exception as exc:  # noqa: BLE001 - aviso falho nao derruba o gateway
+                print("aviso de troca nao saiu:", exc, flush=True)
         time.sleep(max(1, args.pausa))
 
 

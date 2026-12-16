@@ -15,6 +15,7 @@ nada aqui se instala escondido.
 
 from __future__ import annotations
 
+import os
 import platform
 import subprocess
 import sys
@@ -226,6 +227,50 @@ def status_atual() -> str:
     return "parado"
 
 
+def reiniciar_linux() -> tuple[bool, str]:
+    """Reinicia o servico do usuario: e' o que o Nei faz na mao hoje.
+
+    Medido 16/12/2026: quem troca de modelo pelo painel nao tem python aqui para
+    mandar kill; sem isso o gateway continua no codigo velho ate o proximo login.
+    """
+    try:
+        subprocess.run(["systemctl", "--user", "restart", NOME_LINUX + ".service"],
+                       check=True, capture_output=True, timeout=30)
+        return True, "servico reiniciado (" + NOME_LINUX + ".service)"
+    except Exception as exc:  # noqa: BLE001
+        return False, "nao consegui reiniciar: " + str(exc)
+
+
+def reiniciar_windows() -> tuple[bool, str]:
+    """Para a tarefa e liga de novo (Agendador do Windows)."""
+    try:
+        subprocess.run(["schtasks", "/end", "/tn", NOME_WIN],
+                       capture_output=True, timeout=30)
+        subprocess.run(["schtasks", "/run", "/tn", NOME_WIN],
+                       check=True, capture_output=True, timeout=30)
+        return True, "tarefa do Agendador reiniciada (" + NOME_WIN + ")"
+    except Exception as exc:  # noqa: BLE001
+        return False, "nao consegui reiniciar: " + str(exc)
+
+
+def reiniciar_macos() -> tuple[bool, str]:
+    """launchctl kick: reabre o agente KeepAlive logo, sem esperar o reboot."""
+    alvo = Path.home() / "Library" / "LaunchAgents" / (NOME_MAC + ".plist")
+    try:
+        if not alvo.exists():
+            return False, "agente launchd nao esta instalado"
+        subprocess.run(["launchctl", "kickstart", "-k", "gui/%d/%s" %
+                        (os.getuid(), NOME_MAC)],
+                       check=True, capture_output=True, timeout=30)
+        return True, "agente lancado de novo (" + NOME_MAC + ")"
+    except Exception as exc:  # noqa: BLE001
+        return False, "nao consegui reiniciar: " + str(exc)
+
+
+REINICIAR_SO = {"linux": reiniciar_linux, "windows": reiniciar_windows,
+                "darwin": reiniciar_macos}
+
+
 ACAO = {"linux": (instalar_linux, derrubar_linux),
         "windows": (instalar_windows, derrubar_windows),
         "darwin": (instalar_macos, derrubar_macos)}
@@ -251,6 +296,14 @@ def derrubar() -> tuple[bool, str]:
     if par is None:
         return False, "este sistema operacional ainda nao tem servico instalado"
     return par[1]()
+
+
+def reiniciar() -> tuple[bool, str]:
+    """Liga o gateway DE NOVO no SO desta maquina (ok, frase para a tela)."""
+    func = REINICIAR_SO.get(so_atual())
+    if func is None:
+        return False, "sem forma conhecida de reiniciar neste sistema"
+    return func()
 
 
 def esta_ativo() -> bool:

@@ -3257,9 +3257,24 @@ APP = {
                                    "configurar o cambiar Telegram"),
     "cmd.telegram.op.status": ("ver como esta agora", "see how it is now",
                                "ver como esta ahora"),
+    "cmd.telegram.op.reiniciar": ("reiniciar o gateway do Telegram",
+                                  "restart the Telegram gateway",
+                                  "reiniciar el gateway de Telegram"),
     "cmd.telegram.op.apagar": ("apagar o Telegram desta maquina",
                                "delete Telegram from this machine",
                                "borrar Telegram de esta maquina"),
+    "cmd.telegram.reiniciado": ("gateway ligado de novo ({detalhe})",
+                                "the gateway is running again ({detalhe})",
+                                "el gateway esta encendido otra vez ({detalhe})"),
+    "cmd.telegram.falha_reinicio": ("nao consegui reiniciar o gateway: {detalhe}",
+                                    "could not restart the gateway: {detalhe}",
+                                    "no pude reiniciar el gateway: {detalhe}"),
+    "cmd.telegram.reiniciar_off": ("o gateway nao esta instalado nesta maquina: "
+                                   "escolha configurar para liga-lo",
+                                   "the gateway is not installed on this machine: "
+                                   "choose setup to start it",
+                                   "el gateway no esta instalado en esta maquina: "
+                                   "elige configurar para encenderlo"),
     "cmd.telegram.q.token": ("cole aqui a chave que o @BotFather entregou "
                              "(ela fica guardada so para o seu usuario)",
                              "paste here the key the @BotFather gave you (it is "
@@ -3404,6 +3419,12 @@ APP = {
     "tg.falha_turno": ("deu erro nesse pedido: {erro}",
                        "that request failed: {erro}",
                        "esa orden fallo: {erro}"),
+    # Troca de provedor/modelo feita FORA do TEO (painel ou outra janela): o gateway
+    # residente relee o config a cada ciclo e conta isso UMA vez no chat. Sem o
+    # aviso, a pessoa trocava em um lugar e nao sabia em qual o TEO estava rodando.
+    "tg.troca_servidor": ("modelo agora: {model} em {url}",
+                          "model now: {model} at {url}",
+                          "modelo ahora: {model} en {url}"),
     "tg.nao_configurado": ("Telegram ainda nao esta configurado no TEO "
                            "(falta a chave do bot ou o chat do dono).",
                            "Telegram is not set up on TEO yet (the bot key or the "

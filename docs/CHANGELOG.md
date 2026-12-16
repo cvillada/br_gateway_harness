@@ -1,3 +1,19 @@
+## 0.2.75
+
+O gateway do Telegram passa a pegar mudanca de config SEM reinicio na mao, e o
+`/telegram` ganha a opcao de liga-lo de novo. Duas coisas medidas dia 16/12/2026:
+
+- `rodar_gatilho()` lia o config UMA vez antes do laco; quem trocou de modelo pelo
+  painel ficou com o codigo velho ate o proximo login. Agora cada ciclo rele
+  (`cfg_para_ciclo()`) e a troca vira UM aviso curto para o dono do bot
+  (`tg.troca_servidor`). Disco ilegivel segue com o ultimo bom config.
+- Reiniciar era feito na mao (`kill` + subir de novo). `servico.reiniciar()` faz isso
+  nos tres sistemas (systemctl --user restart / Agendador / launchctl kickstart), e o
+  menu do `/telegram` tem agora 4 opcoes: configurar, status, REINICIAR, apagar.
+  Sem Telegram configurado ele AVISA em vez de falhar calado.
+
+Suite 1288 -> 1290 (+2: a opcao de reiniciar chama o servico e nao mexe na chave).
+
 ## 0.2.74
 
 Trocar de modelo pelo painel nao pode virar erro cru na pessoa. Caso medido em

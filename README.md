@@ -373,7 +373,7 @@ maquina e devolve a resposta no MESMO chat que pediu. Serve para pedir algo de l
 
 | O que voce faz | O que acontece |
 |----------------|----------------|
-| digitar `/telegram` na barra | menu numerado: cadastrar chave, ver estado, apagar |
+| digitar `/telegram` na barra | menu numerado com 4 opcoes: cadastrar chave, ver estado, LIGAR DE NOVO, apagar |
 | criar o bot no `@BotFather` e colar a chave | o TEO testa a chave na hora e avisa se ela nao vale |
 | mandar `/start` no bot e depois `/telegram` (quem fala) | o TEO mostra o numero do SEU chat, voce nao precisa saber de cor |
 | mandar a pergunta no bot | ele roda na maquina e responde no seu chat; o topo do chat mostra "Digitando..." enquanto o turno anda e o aviso "trabalhando nisso: ..." sai no mesmo chat |
@@ -386,6 +386,12 @@ Regras que valem aqui:
 - Figurinha, foto e enquete nunca viram pedido.
 - A chave do bot fica em `~/.bgh/config.json` (permisso 600) e na tela aparece so a
   mascara (ex.: `9266...X0`).
+- O gateway RELE o `~/.bgh/config.json` a cada ciclo: quem troca de modelo pelo
+  painel nao precisa reiniciar na mao; o proximo pedido ja sai no novo e o dono
+  recebe UM aviso curto no chat.
+- Trocar de codigo do TEO exige liga-lo de novo: use a opcao reiniciar do `/telegram`
+  (`systemctl --user restart teo-telegram.service`). Sem isso o gateway continua
+  rodando o codigo velho ate o proximo login.
 - Uma janela le o bot por vez (o Telegram deixa so uma). Se aparecer "mais de uma janela
   esta lendo este bot", derrube a outra janela antes.
 - Sem janela aberta, nada perigoso roda: o pedido que precisa de licenca fica parado

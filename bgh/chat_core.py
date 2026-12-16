@@ -2006,9 +2006,9 @@ class ChatCore:
             escolha = self.sink.ask_choice(
                 t("cmd.telegram.title"), t("cmd.telegram.ask"),
                 [t("cmd.telegram.op.configurar"), t("cmd.telegram.op.status"),
-                 t("cmd.telegram.op.apagar")])
+                 t("cmd.telegram.op.reiniciar"), t("cmd.telegram.op.apagar")])
         opcoes = [t("cmd.telegram.op.configurar"), t("cmd.telegram.op.status"),
-                  t("cmd.telegram.op.apagar")]
+                  t("cmd.telegram.op.reiniciar"), t("cmd.telegram.op.apagar")]
         if escolha not in opcoes:
             self.sink.line(t("cmd.telegram.cancelar"), style="dim")
             return
@@ -2025,6 +2025,17 @@ class ChatCore:
                              if tg_servico.so_atual() == "linux" else
                              ("instalado" if tg_servico.esta_ativo() else "desligado")),
                            style="cyan")
+            return
+
+        if escolha == t("cmd.telegram.op.reiniciar"):
+            # Reiniciar SEM reinstalar: o gateway ja instalado pega o codigo novo.
+            estado = tg_config.resumo(cfg_tg)
+            if not estado["ativo"]:
+                self.sink.line(t("cmd.telegram.reiniciar_off", cmd=cmd_tg), style="dim")
+                return
+            ok_re, msg_re = tg_servico.reiniciar()
+            self.sink.line(t("cmd.telegram.reiniciado" if ok_re else "cmd.telegram.falha_reinicio",
+                             detalhe=msg_re), style="cyan" if ok_re else "yellow")
             return
 
         if escolha == t("cmd.telegram.op.apagar"):

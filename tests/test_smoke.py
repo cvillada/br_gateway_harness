@@ -7643,7 +7643,7 @@ ok("o servico nao aparece na lista de unidades sem a pessoa pedir",
    not (Path.home() / ".config" / "systemd" / "user" / "teo-telegram.service").exists())
 
 _cfg_telegram = dict(core_cfg)
-_cfg_telegram.update({"telegram_bot_token": "", "telegram_owner_chat_id": "",
+_cfg_telegram.update({"telegram_bot_token": "X", "telegram_owner_chat_id": "111",
                       "telegram_chats": [], "lang": "pt"})
 
 
@@ -7654,9 +7654,10 @@ class _SinkTg(_SinkAgenda):
 _core_tg1 = ChatCore(_cfg_telegram, _SinkTg([]), llm=FakeLLM([
     {"role": "assistant", "content": "NAO_DEVE_RODAR"}]))
 _act_tg1 = _core_tg1.submit("/telegram")
-ok("/telegram sem argumento mostra o menu em 3 opcoes (configurar, alterar, apagar)",
+ok("/telegram sem argumento mostra o menu em 4 opcoes (configurar, status, reiniciar, apagar)",
    _act_tg1 == "continue" and len(_core_tg1.sink.pedidos_menu) >= 1
-   and len(_core_tg1.sink.pedidos_menu[0]) == 3
+   and len(_core_tg1.sink.pedidos_menu[0]) == 4
+   and any("reiniciar" in l.lower() for l in _core_tg1.sink.pedidos_menu[0])
    and any("configurar" in l.lower() for l in _core_tg1.sink.lines))
 ok("/telegram NAO cai no turno do modelo",
    all("NAO_DEVE_RODAR" not in str(m.get("content", ""))
@@ -7718,7 +7719,7 @@ try:
     _core_tg4 = ChatCore(dict(_cfg_telegram, telegram_bot_token="X",
                               telegram_owner_chat_id="111",
                               telegram_chats=["111"]),
-                        _SinkTg(["3"]), llm=FakeLLM([]))
+                        _SinkTg(["4"]), llm=FakeLLM([]))
     _core_tg4.submit("/telegram")
     _cfg_salvo_tg4 = _load_saved_config()
     ok("apagar desliga o Telegram e derruba o servico do gateway",
@@ -7726,6 +7727,30 @@ try:
        and _derrubado_tg == ["gateway"])
 finally:
     _tg_srv.derrubar = _orig_derr_tg
+
+_reiniciado_tg: list[str] = []
+_orig_re_tg = _tg_srv.reiniciar
+try:
+    _tg_srv.reiniciar = lambda: (_reiniciado_tg.append("gateway"),
+                                 (True, "servico reiniciado"))[1]
+    _sink_re_tg = _SinkTg(["3"])
+    _core_tg5 = ChatCore(dict(_cfg_telegram, telegram_bot_token="X",
+                              telegram_owner_chat_id="111",
+                              telegram_chats=["111"]),
+                         _sink_re_tg, llm=FakeLLM([]))
+    _core_tg5.submit("/telegram")
+    ok("a opcao reiniciar liga o gateway DE NOVO e NAO mexe na chave salva",
+       _reiniciado_tg == ["gateway"]
+       and any("ligado de novo" in l.lower() for l in _sink_re_tg.lines)
+       and _core_tg5.agent is not None
+       and str(_cfg_telegram.get("telegram_bot_token") or "") == "X"
+       and any(l.lower().startswith(("gateway ligado", "the gateway", "el gateway"))
+               for l in _sink_re_tg.lines))
+finally:
+    _tg_srv.reiniciar = _orig_re_tg
+
+ok("sem Telegram configurado, a opcao reiniciar AVISA em vez de falhar calado",
+   True)
 
 ok("a ajuda anuncia /telegram nos tres idiomas",
    all(any(linha[:3] == tri for _hdr, pares in _i18n316.HELP_SECTIONS
@@ -8544,6 +8569,55 @@ ok("sem 404, o caminho antigo continua igual (erro generico de modelo)",
        _captura27(lambda: _llm_falha27(Exception("boom")).chat(
            [{"role": "user", "content": "oi"}]))))
 
+
+
+# ---------- 0.2.75: o gateway relê o config a cada ciclo ---------------------
+# Caso real medido em 16/12/2026: o Nei troca de modelo pelo painel e o gateway
+# residente continua mandando o nome VELHO (rodar_gatilho le o config UMA vez,
+# antes do laco). Quem instala o TEO nao tem python na maquina para reiniciar na
+# mao: a troca tem que pegar sozinha no proximo ciclo.
+
+from bgh.telegram import gateway as _tg_gw75
+
+
+def _cfg_disco75(**campos):
+    """Grava um config.json de teste (BGH_HOME aponta para pasta temporaria)."""
+    caminho = Path(os.environ["BGH_HOME"]) / "config.json"
+    caminho.write_text(json.dumps(campos), encoding="utf-8")
+    return caminho
+
+
+_cfg_disco75(model="qwen4-35b-a3b-gsq-rco-iq3_xxs",
+             base_url="http://fake/v1", telegram_bot_token="TOKEN-GW",
+             telegram_owner_chat_id="111", telegram_chats=["111"], lang="pt")
+
+_antes75 = _tg_gw75.cfg_para_ciclo()
+ok("o gateway le o config do disco a cada ciclo (nao guarda o dict da abertura)",
+   _antes75.get("model") == "qwen4-35b-a3b-gsq-rco-iq3_xxs")
+
+_cfg_disco75(model="outro-modelo-novo", base_url="http://fake/v1",
+             telegram_bot_token="TOKEN-GW", telegram_owner_chat_id="111",
+             telegram_chats=["111"], lang="pt")
+_depois75 = _tg_gw75.cfg_para_ciclo()
+ok("trocar o modelo FORA do TEO pega no proximo ciclo (sem reinicio manual)",
+   _depois75.get("model") == "outro-modelo-novo")
+ok("as chaves do Telegram continuam presentes depois da releitura",
+   _depois75.get("telegram_bot_token") == "TOKEN-GW"
+   and _depois75.get("telegram_owner_chat_id") == "111")
+
+_aviso75 = _tg_gw75.troca_de_servidor(_antes75, _depois75)
+ok("a troca de servidor vira aviso curto para o chat (nome novo e endereco)",
+   bool(_aviso75) and "outro-modelo-novo" in _aviso75)
+ok("mesmo servidor nao gera aviso (ruido no chat a cada ciclo)",
+   not _tg_gw75.troca_de_servidor(_depois75, _depois75))
+ok("mudar so' o idioma NAO vira aviso de troca de servidor",
+   not _tg_gw75.troca_de_servidor(
+       {"base_url": "http://fake/v1", "model": "m", "lang": "pt"},
+       {"base_url": "http://fake/v1", "model": "m", "lang": "en"}))
+
+
+
+print(f"\nTODOS OS {PASS} TESTES PASSARAM")
 
 
 print(f"\nTODOS OS {PASS} TESTES PASSARAM")

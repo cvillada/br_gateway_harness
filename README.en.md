@@ -380,7 +380,7 @@ afar (check a folder, find a file, send a notice) without opening the terminal.
 
 | What you do | What happens |
 |-------------|--------------|
-| type `/telegram` in the bar | numeric menu: register key, see state, delete |
+| type `/telegram` in the bar | numeric menu with 4 options: register key, see state, START AGAIN, delete |
 | create the bot at `@BotFather` and paste the key | TEO tests the key right away and says if it is not valid |
 | send `/start` to the bot, then `/telegram` (who talks) | TEO shows the number of YOUR chat, you do not need to know it by heart |
 | send the question to the bot | it runs on the machine and answers in your chat; the top of the chat shows "typing..." while the turn runs and the notice "working on it: ..." goes to the same chat |
@@ -393,6 +393,11 @@ Rules that apply here:
 - Stickers, photos and polls never become a request.
 - The bot key lives in `~/.bgh/config.json` (permission 600) and on screen only the mask
   shows (example: `9266...X0`).
+- The gateway RE-READS `~/.bgh/config.json` every cycle: switching models from
+  the panel needs no manual restart; the next request already uses the new one and
+  the owner gets ONE short notice in the chat.
+- Changing the TEO code requires starting it again: use the START AGAIN option of
+  `/telegram`. Otherwise the gateway keeps running old code until the next login.
 - One window reads the bot at a time (Telegram allows only one). If "more than one window
   is reading this bot" appears, take the other window down first.
 - With no window open nothing dangerous runs: a request that needs permission stays stopped
