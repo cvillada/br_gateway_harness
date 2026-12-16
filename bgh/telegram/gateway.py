@@ -1,0 +1,362 @@
+"""O gateway do Telegram: o processo ocioso que escuta o chat do dono.
+
+Fluxo de UM ciclo:
+  ler_updates (long polling, o servidor segura a conexao)
+    -> decidir (quem pode mandar; o resto e ignorado antes de executar)
+      -> run_once (a MESMA Agent do TEO, sem abrir janela)
+        -> enviar (a resposta volta no mesmo chat, em partes)
+
+Seguranca (nada aqui depende de boa vontade de quem manda):
+- Chat fora da lista fechada NUNCA roda nada (decidir corta antes).
+- O pedido da pessoa vai LITERAL para o agente: o gateway nao reescreve nem resume.
+- Licenca de comando perigoso sai como MENU NUMERADO na conversa do DONO. Sem
+  resposta, ou resposta que nao e numero: NEGADO (falha fechada).
+- Turno que explode devolve o motivo como texto no chat; o processo segue vivo.
+
+Este modulo e todo injetavel (ler/enviar/executar entram por argumento), entao a
+suite cobre o comportamento inteiro sem internet e sem modelo.
+"""
+
+from __future__ import annotations
+
+import argparse
+import time
+
+from ..i18n import t
+from . import bot as bot_mod
+from . import canal as canal_mod
+from .config import esta_configurado, load_config_tg
+
+
+def pode_aprovar(cfg: dict, chat_id) -> bool:
+    """So o DONO aprova licenca: chat da lista que nao e dono nao decide nada."""
+    return canal_mod.eh_dono(cfg, chat_id)
+
+
+def decidir(cfg: dict, atualizacao: dict, pendencia: dict | None = None) -> dict:
+    """Decide o que fazer com um update do Telegram. Devolve sempre um dict:
+    {"acao": "roda"|"resposta"|"ignora", ...}. A decisao acontece ANTES de execucao.
+
+    Com uma licenca aberta, a proxima mensagem do DONO e a RESPOSTA do menu (1/2/3/4)
+    - ela nunca e tratada como pedido novo. Mensagem de outro chat continua ignorada.
+    """
+    lido = canal_mod.ler_update(atualizacao)
+    if lido is None:
+        return {"acao": "ignora", "motivo": "sem texto"}
+    chat_id, pedido = lido
+    if not canal_mod.pode_mandar(cfg, chat_id):
+        # O bot recebe mensagem de qualquer um que achou o nome dele: aqui corta.
+        return {"acao": "ignora", "motivo": "chat nao permitido"}
+    if not pedido.strip():
+        return {"acao": "ignora", "motivo": "sem texto"}
+    alvo = canal_mod._normal(chat_id)
+    if pendencia and pendencia.get("chat_id") == alvo:
+        return {"acao": "resposta", "chat_id": alvo, "pedido": pedido}
+    return {"acao": "roda", "chat_id": alvo, "pedido": pedido}
+
+
+def ask_do_chat(cfg: dict, chat_id, enviar=None, proxima_resposta=None,
+                esperar=None):
+    """Devolve a funcao `ask` do Gate: o menu numerado vai para o chat do dono.
+
+    A pessoa responde o NUMERO no chat e o TEO ESPERA por ate _JANELA_LICENCA_S
+    segundos antes de decidir (sem isso, a resposta chegaria depois que o turno ja
+    acabou e o comando perigoso sairia negado sempre). Sem resposta, ou resposta
+    que nao e numero: NEGADO.
+
+    esperar(): pega a proxima mensagem do dono (padrao: leitura longa do Telegram).
+    Em teste entra uma funcao pronta. Enquanto espera, mensagem que NAO e resposta
+    fica guardada em pedidos pendentes - nada se perde.
+    """
+    from .bot import enviar as enviar_padrao
+
+    manda = enviar or enviar_padrao
+    espera = esperar or (lambda: _esperar_resposta_do_dono(cfg, chat_id))
+
+    def ask(label: str, detail: str, allow_always: bool) -> str:
+        if not pode_aprovar(cfg, chat_id):
+            return "d"
+        texto = canal_mod.mensagem_de_licenca(label, detail, allow_always)
+        manda(cfg, chat_id, texto)
+        abrir_licenca(chat_id, label)
+        bruta = proxima_resposta() if proxima_resposta else espera()
+        fechar_licenca()
+        if bruta is None:
+            return "d"          # a pessoa nao respondeu: nada roda
+        return canal_mod.escolha_de_licenca(str(bruta), allow_always)
+
+    return ask
+
+
+def _esperar_resposta_do_dono(cfg: dict, chat_id: str) -> str | None:
+    """Espera a resposta do dono no chat, dentro da janela de licenca.
+
+    Usa o MESMO long polling do gateway (nenhum reloginho local). O que chegar de
+    outro chat, ou pedido novo do proprio dono, vai para pedidos pendentes e e
+    tratado no ciclo seguinte - a espera nao engole mensagem.
+    """
+    from .bot import ler_updates
+
+    limite = time.monotonic() + _JANELA_LICENCA_S
+    alvo = canal_mod._normal(chat_id)
+    while time.monotonic() < limite:
+        updates, aviso = ler_updates(cfg)
+        for atualizacao in updates:
+            escolha = decidir(cfg, atualizacao, pendencia={"chat_id": alvo})
+            if escolha["acao"] == "resposta":
+                return escolha["pedido"]
+            if escolha["acao"] == "roda":
+                registrar_pedido_pendente(escolha["chat_id"], escolha["pedido"])
+        if aviso:
+            time.sleep(_PAUSA_ERRO_S)   # rede falhou: espera um pouco e tenta de novo
+    return None
+
+
+def ciclo(cfg: dict, ler=None, enviar=None, executar=None) -> str:
+    """Um ciclo do gateway. Devolve um resumo curto para o log.
+
+    ler(): (updates, aviso) - padrao: bot.ler_updates (long polling real)
+    enviar(chat_id, texto): devolve a resposta para a pessoa
+    executar(chat_id, pedido): roda o pedido sem tela e devolve o texto
+    """
+    le = ler or bot_mod.ler_updates
+    manda = enviar or bot_mod.enviar
+    roda = executar or _executar_padrao
+
+    updates, aviso = le(cfg)
+    guardados = pedidos_pendentes()
+    if guardados:
+        updates = guardados + list(updates)
+    if aviso and not updates:
+        return "ciclo: " + aviso
+
+    feitos = 0
+    for atualizacao in updates:
+        escolha = decidir(cfg, atualizacao, pendencia=licenca_aberta())
+        if escolha["acao"] == "resposta":
+            # A mensagem e a resposta do menu de licenca: entrega ao ask, nao ao modelo.
+            registrar_resposta(escolha["chat_id"], escolha["pedido"])
+            fechar_licenca()
+            continue
+        if escolha["acao"] != "roda":
+            continue
+        chat_id = escolha["chat_id"]
+        try:
+            resposta = roda(cfg, chat_id, escolha["pedido"])
+        except Exception as exc:  # noqa: BLE001 - o gateway nunca morre por turno
+            resposta = t("tg.falha_turno", erro=str(exc)[:200])
+        manda(cfg, chat_id, resposta)
+        feitos += 1
+    return "ciclo: " + str(feitos) + " pedido(s) rodado(s)"
+
+
+# Quanto tempo o gateway espera uma resposta de licenca no chat antes de negar.
+_JANELA_LICENCA_S = 300
+# Descanso entre tentativas quando a leitura falhou (sem internet, sem reloginho).
+_PAUSA_ERRO_S = 5
+
+
+def _arquivo_pendencia() -> "Path":
+    from pathlib import Path
+
+    from ..config import BGH_HOME
+    return BGH_HOME / "telegram" / "licenca_aberta.json"
+
+
+def abrir_licenca(chat_id: str, label: str) -> None:
+    """Marca que existe UMA licenca esperando resposta do dono (ate _JANELA_LICENCA_S)."""
+    import json
+    from datetime import datetime, timezone
+
+    alvo = _arquivo_pendencia()
+    try:
+        alvo.parent.mkdir(parents=True, exist_ok=True)
+        alvo.write_text(json.dumps(
+            {"chat_id": chat_id, "label": label[:200],
+             "aberta_em": datetime.now(timezone.utc).isoformat(timespec="seconds")},
+            ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def licenca_aberta() -> dict | None:
+    """A licenca que ainda espera resposta (expirada conta como negada e sai)."""
+    import json
+    from datetime import datetime, timezone
+
+    alvo = _arquivo_pendencia()
+    if not alvo.exists():
+        return None
+    try:
+        dados = json.loads(alvo.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        fechar_licenca()
+        return None
+    try:
+        aberta = datetime.fromisoformat(str(dados.get("aberta_em")))
+    except ValueError:
+        fechar_licenca()
+        return None
+    agora = datetime.now(timezone.utc)
+    if aberta.tzinfo is None:
+        aberta = aberta.replace(tzinfo=timezone.utc)
+    if (agora - aberta).total_seconds() > _JANELA_LICENCA_S:
+        fechar_licenca()   # a pessoa nao respondeu: expirou, nada roda
+        return None
+    return dados
+
+
+def fechar_licenca() -> None:
+    alvo = _arquivo_pendencia()
+    try:
+        if alvo.exists():
+            alvo.unlink()
+    except OSError:
+        pass
+
+
+def registrar_pedido_pendente(chat_id: str, pedido: str) -> None:
+    """Guarda um pedido que chegou enquanto o TEO esperava uma licenca.
+
+    Assim a espera nunca engole mensagem: o ciclo seguinte trata o que ficou.
+    Uma linha por pedido: 'chat_id<TAB>pedido'.
+    """
+    alvo = _arquivo_pedidos()
+    try:
+        alvo.parent.mkdir(parents=True, exist_ok=True)
+        with alvo.open("a", encoding="utf-8") as fh:
+            fh.write(str(chat_id) + chr(9) + str(pedido) + chr(10))
+    except OSError:
+        pass
+
+
+def pedidos_pendentes() -> list[dict]:
+    """Os pedidos guardados (e some com eles: cada um roda UMA vez)."""
+    alvo = _arquivo_pedidos()
+    if not alvo.exists():
+        return []
+    try:
+        linhas = alvo.read_text(encoding="utf-8").splitlines()
+        alvo.unlink()
+    except OSError:
+        return []
+    out: list[dict] = []
+    for ln in linhas:
+        chat_id, _, pedido = ln.partition(chr(9))
+        if chat_id.strip() and pedido.strip():
+            out.append({"update_id": 0, "message": {
+                "chat": {"id": chat_id.strip()}, "text": pedido.strip()}})
+    return out
+
+
+def _arquivo_pedidos() -> "Path":
+    from pathlib import Path
+
+    from ..config import BGH_HOME
+    return BGH_HOME / "telegram" / "pendentes.txt"
+
+
+def registrar_resposta(chat_id: str, resposta: str) -> None:
+    """Guarda a resposta do menu (1/2/3/4) para o ask do turno em andamento."""
+    alvo = _arquivo_respostas()
+    try:
+        alvo.parent.mkdir(parents=True, exist_ok=True)
+        alvo.write_text(str(resposta).strip(), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _arquivo_respostas() -> "Path":
+    from pathlib import Path
+
+    from ..config import BGH_HOME
+    return BGH_HOME / "telegram" / "resposta.txt"
+
+
+def _fila_de_respostas() -> list[str]:
+    """A resposta gravada (uma linha). Sem arquivo: fila vazia e nada roda."""
+    alvo = _arquivo_respostas()
+    try:
+        texto = alvo.read_text(encoding="utf-8").strip()
+    except OSError:
+        return []
+    return [texto] if texto else []
+
+
+def _limpar_respostas() -> None:
+    alvo = _arquivo_respostas()
+    try:
+        if alvo.exists():
+            alvo.unlink()
+    except OSError:
+        pass
+
+
+# Quantos avisos de trabalho o chat recebe por pedido. Sem teto, um pedido com
+# muitas ferramentas virava dezenas de mensagens no telefone da pessoa.
+_MAX_PROGRESSO = 3
+
+
+def _executar_padrao(cfg: dict, chat_id: str, pedido: str) -> str:
+    """Roda o pedido pelo Agent inteiro, sem tela, com a licenca indo para o chat.
+
+    Tudo que o turno produz volta para o MESMO canal que pediu: o progresso das
+    ferramentas, o menu de licenca e a resposta final (ciclo envia no chat_id).
+    """
+    from ..headless import run_once
+
+    fila = _fila_de_respostas()
+    posicao = {"i": 0}
+
+    def proxima() -> str | None:
+        if posicao["i"] < len(fila):
+            valor = fila[posicao["i"]]
+            posicao["i"] += 1
+            return valor
+        # Sem resposta na fila: o dono precisa mandar o numero. Nada espera.
+        return None
+
+    ask = ask_do_chat(cfg, chat_id, proxima_resposta=proxima)
+
+    def progresso(nome: str, resumo: str) -> None:
+        # O canal sem tela nao tem barra de atividade: o aviso vai para o chat.
+        if posicao["progresso"] < _MAX_PROGRESSO:
+            posicao["progresso"] += 1
+            bot_mod.enviar(cfg, chat_id, t("tg.trabalhando", nome=str(nome)))
+    posicao["progresso"] = 0
+    try:
+        return run_once(cfg, pedido, ask=ask, on_event=progresso)
+    finally:
+        _limpar_respostas()
+
+
+def rodar_gatilho(argv=None) -> int:
+    """O gateway em si. Residente por padrao (o servico do SO mantem vivo).
+
+    O long polling ja deixa o servidor do Telegram segurando a conexao, entao o
+    processo fica OCISO entre ciclos: nenhuma repeticao local de segundo em segundo.
+    """
+    ap = argparse.ArgumentParser(prog="teo-telegram")
+    ap.add_argument("--uma-vez", action="store_true",
+                    help="roda um ciclo e sai (para conferir na mao)")
+    ap.add_argument("--pausa", type=int, default=2,
+                    help="segundos de descanso entre ciclos (o gateway fica ocioso)")
+    args = ap.parse_args(argv)
+    try:
+        cfg = load_config_tg()
+    except Exception as exc:  # noqa: BLE001 - o servico nao pode morrer por config
+        print("telegram nao configurado:", exc)
+        return 1
+    if not esta_configurado(cfg):
+        print(t("tg.nao_configurado"))
+        return 1
+    if args.uma_vez:
+        print(ciclo(cfg))
+        return 0
+    while True:
+        print(ciclo(cfg), flush=True)
+        time.sleep(max(1, args.pausa))
+
+
+if __name__ == "__main__":
+    raise SystemExit(rodar_gatilho())

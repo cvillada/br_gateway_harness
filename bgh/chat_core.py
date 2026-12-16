@@ -44,7 +44,8 @@ _GRUPOS64 = {
     "ajustes": {"ctx", "dictate", "font", "lang", "model", "notify", "provider",
                 "simple", "site", "stage", "temperature", "teto", "thinking",
                 "voice", "zoom"},
-    "manutencao": {"about", "doctor", "setup", "skills", "update"},
+    "manutencao": {"about", "doctor", "schedule", "setup", "skills", "telegram",
+                   "update"},
 }
 from .i18n import t
 from .approvals import Gate
@@ -1892,6 +1893,220 @@ class ChatCore:
                               in ("baixar", "download", "bajar"))
 
 
+
+    # ----- rotinas marcadas (/schedule): o pedido da pessoa + o relogio do SO --
+    def _agenda_menu(self, rest: str) -> None:
+        """Menu numerado do /schedule: criar, listar ou apagar uma rotina.
+
+        A pessoa escolhe por NUMERO em cada passo (o publico do TEO digita pouco).
+        Quem dispara no horario e o sistema operacional (bgh/schedule/instalar.py);
+        aqui o TEO so escreve a vontade da pessoa na agenda e instala o timer.
+        """
+        from .schedule import agenda as agenda_mod
+        from .schedule import instalar as instalar_mod
+
+        cmd_ag = i18n.cmd("schedule")
+        pedido_bruto = (rest or "").strip()
+        escolha = None
+        if hasattr(self.sink, "ask_choice"):
+            escolha = self.sink.ask_choice(
+                t("cmd.agenda.title"),
+                t("cmd.agenda.ask"),
+                [t("cmd.agenda.op.criar"), t("cmd.agenda.op.listar"),
+                 t("cmd.agenda.op.apagar")],
+            )
+        opcoes = [t("cmd.agenda.op.criar"), t("cmd.agenda.op.listar"),
+                  t("cmd.agenda.op.apagar")]
+        if escolha not in opcoes:
+            self.sink.line(t("cmd.agenda.cancelar"), style="dim")
+            return
+
+        if escolha == t("cmd.agenda.op.listar"):
+            linhas = agenda_mod.linhas_descritivas()
+            if not linhas:
+                self.sink.line(t("cmd.agenda.vazia"), style="dim")
+            else:
+                self.sink.line("\n".join("- " + ln for ln in linhas), style="cyan")
+            return
+
+        rotinas = agenda_mod.listar()
+        if escolha == t("cmd.agenda.op.apagar"):
+            if not rotinas:
+                self.sink.line(t("cmd.agenda.vazia"), style="dim")
+                return
+            alvo = None
+            if hasattr(self.sink, "ask_choice"):
+                alvo = self.sink.ask_choice(
+                    t("cmd.agenda.title"), t("cmd.agenda.apagar_ask"),
+                    agenda_mod.linhas_descritivas(rotinas))
+            if alvo not in agenda_mod.linhas_descritivas(rotinas):
+                self.sink.line(t("cmd.agenda.nao_achada"), style="yellow")
+                return
+            rotina = next(r for r in rotinas
+                          if agenda_mod.linha_de(r) == alvo)
+            if not agenda_mod.remove(rotina["id"]):
+                self.sink.line(t("cmd.agenda.nao_achada"), style="yellow")
+                return
+            ok_del, msg_del = instalar_mod.derrubar(rotina)
+            self.sink.line(t("cmd.agenda.apagada", pedido=rotina["pedido"],
+                             detalhe=msg_del),
+                           style="cyan" if ok_del else "yellow")
+            return
+
+        # criar: pergunta o pedido LITERAL, depois o horario pelo numero do menu
+        if not hasattr(self.sink, "ask_line"):
+            self.sink.line(t("cmd.agenda.uso", cmd=cmd_ag), style="yellow")
+            return
+        pedido = str(self.sink.ask_line(t("cmd.agenda.q.pedido")) or "").strip()
+        if not pedido:
+            self.sink.line(t("cmd.agenda.sem_pedido"), style="yellow")
+            return
+        resposta_horario = self.sink.ask_line(t("cmd.agenda.q.quando"))
+        intervalo = i18n.intervalo_from_answer(resposta_horario)
+        if intervalo is None:
+            self.sink.line(t("cmd.agenda.ruim"), style="yellow")
+            return
+        hora = None
+        if intervalo == "1x/dia":
+            hora = str(self.sink.ask_line(t("cmd.agenda.q.hora")) or "").strip()
+            if not agenda_mod.hora_valida(hora):
+                self.sink.line(t("cmd.agenda.hora_ruim"), style="yellow")
+                return
+        rotina = agenda_mod.add(pedido, intervalo, hora=hora)
+        if rotina is None:
+            self.sink.line(t("cmd.agenda.ruim"), style="yellow")
+            return
+        ok_ins, msg_ins = instalar_mod.instalar(rotina)
+        quando = agenda_mod.quando_legivel(rotina)
+        if ok_ins:
+            self.sink.line(t("cmd.agenda.criada", quando=quando,
+                             pedido=rotina["pedido"], detalhe=msg_ins),
+                           style="cyan")
+        else:
+            self.sink.line(t("cmd.agenda.instala_falha", erro=msg_ins),
+                           style="yellow")
+
+
+    # ----- Telegram (terceiro canal): configurar, ver, apagar ------------------
+    def _telegram_menu(self, rest: str) -> None:
+        """Menu numerado do /telegram nos tres idiomas.
+
+        Configurar guiado em 3 perguntas (chave, chat do dono, autostart). Antes de
+        gravar, a conexao e TESTADA: sem teste certo nada e apresentado como pronto.
+        Quem manda pedido e licenca e o DONO do bot; a lista de chats e fechada.
+        """
+        from .telegram import bot as bot_mod
+        from .telegram import config as tg_config
+        from .telegram import servico as tg_servico
+
+        cmd_tg = i18n.cmd("telegram")
+        cfg_tg = tg_config.configurador(self.cfg)
+        escolha = None
+        if hasattr(self.sink, "ask_choice"):
+            escolha = self.sink.ask_choice(
+                t("cmd.telegram.title"), t("cmd.telegram.ask"),
+                [t("cmd.telegram.op.configurar"), t("cmd.telegram.op.status"),
+                 t("cmd.telegram.op.apagar")])
+        opcoes = [t("cmd.telegram.op.configurar"), t("cmd.telegram.op.status"),
+                  t("cmd.telegram.op.apagar")]
+        if escolha not in opcoes:
+            self.sink.line(t("cmd.telegram.cancelar"), style="dim")
+            return
+
+        if escolha == t("cmd.telegram.op.status"):
+            estado = tg_config.resumo(cfg_tg)
+            if not estado["ativo"]:
+                self.sink.line(t("cmd.telegram.status_off", cmd=cmd_tg), style="dim")
+                return
+            self.sink.line(t("cmd.telegram.status_on", chave=estado["chave"],
+                             dono=estado["dono"] or "-",
+                             chats=", ".join(estado["chats"]) or "-",
+                             servico=tg_servico.status_linux()
+                             if tg_servico.so_atual() == "linux" else
+                             ("instalado" if tg_servico.esta_ativo() else "desligado")),
+                           style="cyan")
+            return
+
+        if escolha == t("cmd.telegram.op.apagar"):
+            ok_del, msg_del = tg_servico.derrubar()
+            self.cfg = tg_config.apagar(cfg_tg)
+            self.sink.line(t("cmd.telegram.apagado", detalhe=msg_del),
+                           style="cyan" if ok_del else "yellow")
+            return
+
+        # configurar: chave -> teste de conexao -> chat do dono -> autostart
+        if not hasattr(self.sink, "ask_line"):
+            self.sink.line(t("cmd.agenda.uso", cmd=cmd_tg), style="yellow")
+            return
+        token = str(self.sink.ask_line(t("cmd.telegram.q.token"), secret=True)
+                    or "").strip()
+        if not token:
+            self.sink.line(t("cmd.telegram.cancelar"), style="dim")
+            return
+        self.sink.line(t("cmd.telegram.testando"), style="dim")
+        nome_bot, erro_bot = bot_mod.testar_conexao(dict(cfg_tg,
+                                                         telegram_bot_token=token))
+        if erro_bot or not nome_bot:
+            # Falhou: nada gravado, nada apresentado como pronto.
+            self.sink.line(t("cmd.telegram.bot_ruim", erro=erro_bot or "bot nao encontrado"),
+                           style="yellow")
+            return
+        self.sink.line(t("cmd.telegram.bot_ok", nome=nome_bot), style="cyan")
+        # O numero do chat NINGUEM sabe de cor. Entao o caminho normal e: a pessoa
+        # abre o bot no telefone, manda /start, e o TEO le quem falou. So pedimos o
+        # numero quando a leitura nao encontrou ninguem (bot novo, sem /start ainda).
+        if hasattr(self.sink, "ask_line"):
+            self.sink.ask_line(t("cmd.telegram.q.start"), default=" ")
+        chat_dono = ""
+        vistos, erro_leitura = bot_mod.chats_recentes(dict(cfg_tg,
+                                                           telegram_bot_token=token))
+        if vistos:
+            nomes = [v["chat_id"] + (" (" + v["nome"] + ")" if v["nome"] else "")
+                     for v in vistos]
+            self.sink.line(t("cmd.telegram.chat_encontrado",
+                             lista=", ".join(nomes)), style="cyan")
+            if len(vistos) == 1:
+                chat_dono = vistos[0]["chat_id"]
+            elif hasattr(self.sink, "ask_choice"):
+                escolh = self.sink.ask_choice(t("cmd.telegram.title"),
+                                              t("cmd.telegram.q.qual"), nomes)
+                # O menu mostra "555 (Nei)", mas o que a API do Telegram aceita e
+                # SO o numero. Guardamos o numero trueiro, nao o rotulo exibido.
+                escolha_txt = str(escolh or "").strip()
+                for indice, rotulo in enumerate(nomes):
+                    if rotulo == escolha_txt and indice < len(vistos):
+                        chat_dono = vistos[indice]["chat_id"]
+                        break
+                else:
+                    digitos = "".join(c for c in escolha_txt if c.isdigit())
+                    chat_dono = digitos
+        else:
+            # Nao achou ninguem: sempre explicamos o motivo antes de pedir o numero,
+            # senao a pessoa recebe uma pergunta chata sem saber por que.
+            self.sink.line(t("cmd.telegram.chat_bot_novo") if not erro_leitura
+                           else t("cmd.telegram.chat_nao_achou", erro=erro_leitura),
+                           style="yellow")
+            chat_dono = str(self.sink.ask_line(t("cmd.telegram.q.chat")) or "").strip()
+        if not chat_dono:
+            # Sem dono o bot fica mudo: avisamos em vez de deixar fingir que funciona.
+            cfg_salvo = tg_config.configurar(cfg_tg, token, "")
+            self.cfg = cfg_salvo
+            self.sink.line(t("cmd.telegram.sem_chat", cmd=cmd_tg), style="yellow")
+            return
+        ligar = None
+        if hasattr(self.sink, "ask_choice"):
+            ligar = self.sink.ask_choice(
+                t("cmd.telegram.title"), t("cmd.telegram.q.autostart"),
+                [t("cmd.telegram.sim"), t("cmd.telegram.nao")])
+        cfg_salvo = tg_config.configurar(cfg_tg, token, chat_dono)
+        self.cfg = cfg_salvo
+        detalhe = t("cmd.telegram.nao")
+        if ligar == t("cmd.telegram.sim"):
+            ok_ins, msg_ins = tg_servico.instalar()
+            detalhe = msg_ins if ok_ins else t("cmd.telegram.bot_ruim", erro=msg_ins)
+        self.sink.line(t("cmd.telegram.configurado", nome=nome_bot,
+                         dono=chat_dono, detalhe=detalhe), style="cyan")
+
     def _cmd_manutencao(self, what: str, rest: str):
         """Ramos de comando deste grupo - mesmo codigo de antes,
         movido sem mudar comportamento (Fatia 2 do item 3)."""
@@ -1902,6 +2117,14 @@ class ChatCore:
             lines = index_lines(discover())
             self.sink.line("\n".join(f"- {line}" for line in lines)
                            or t("cmd.skills.empty"))
+
+        elif what == "schedule":
+
+            self._agenda_menu(rest)
+
+        elif what == "telegram":
+
+            self._telegram_menu(rest)
 
         elif what == "about":
 

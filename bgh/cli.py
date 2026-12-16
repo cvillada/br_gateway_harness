@@ -22,6 +22,32 @@ from .i18n import t
 console = Console()
 
 
+def run_cmd(args) -> int:
+    """Roda UM pedido pelo Agent inteiro, SEM abrir tela (base do schedule/Telegram).
+
+    Sem tela nao ha menu de aprovacao: nada perigoso roda (falha fechada). O texto
+    final sai no stdout; erro de conexao sai em uma linha amarela e codigo 1.
+    """
+    from .config import ConfigError, load_config, saved_lang
+
+    i18n.set_lang(saved_lang())
+    try:
+        cfg = load_config()
+    except ConfigError as exc:
+        console.print(f"[yellow]{exc}[/yellow]")
+        return 1
+    from . import headless
+    from .llm import LLMError
+    try:
+        resposta = headless.run_once(cfg, " ".join(args.pedido))
+    except LLMError as exc:
+        console.print(f"[yellow]{exc}[/yellow]")
+        return 1
+    if resposta:
+        console.print(resposta)
+    return 0
+
+
 def chat(_args) -> int:
     from .chat_core import ChatCore, ConsoleSink
     from .config import ConfigError, load_config, saved_lang
@@ -465,15 +491,61 @@ def _rodar_tela(qual: str, args) -> int:
         return codigo
 
 
-def main(argv=None) -> int:
-    from .config import saved_lang
+def telegram(args) -> int:
+    """Mantem (ou derruba) o gateway do Telegram nesta maquina, SEM abrir tela.
 
-    i18n.set_lang(saved_lang())   # --help e as mensagens tambem no idioma salvo
+    Existe por causa do BINARIO UNICO: quem instalou o TEO nao tem python nem o
+    comando 'python -m bgh...' na maquina dela, entao o servico do sistema
+    (systemd / Agendador / launchd) chama este subcomando.
+    """
+    from .config import ConfigError, load_config, saved_lang
+
+    i18n.set_lang(saved_lang())
+    try:
+        cfg = load_config()
+    except ConfigError as exc:
+        console.print(f"[yellow]{exc}[/yellow]")
+        return 1
+    from .telegram import bot as bot_mod, gateway as tg_gw, servico as tg_srv
+
+    if getattr(args, "parar", False):
+        ok_rm, msg_rm = tg_srv.derrubar()
+        console.print(("[green]" if ok_rm else "[yellow]") + msg_rm)
+        return 0 if ok_rm else 1
+    if getattr(args, "status", False):
+        ativo = tg_srv.esta_ativo()
+        console.print("gateway: " + ("ATIVO" if ativo else "parado")
+                      + " | " + tg_srv.status_atual())
+        return 0
+    if getattr(args, "quem", False):
+        # A pessoa nao precisa saber o numero do chat dela: ela manda /start no bot
+        # e o TEO le aqui quem falou. Nada e gravado - e so uma leitura.
+        vistos, erro_quem = bot_mod.chats_recentes(cfg)
+        if erro_quem:
+            console.print(f"[yellow]{erro_quem}[/yellow]")
+            return 1
+        if not vistos:
+            console.print("[yellow]" + t("cli.telegram.quem.vazio") + "[/yellow]")
+            return 0
+        console.print(t("cli.telegram.quem.titulo"))
+        for v in vistos:
+            console.print("- " + v["chat_id"] + "  " + (v["nome"] or "-"))
+        return 0
+    console.print("[dim]gateway do Telegram ligado (Ctrl+C ou /telegram para sair)"
+                  "[/dim]")
+    return tg_gw.rodar_gatilho([])
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """O parser da CLI, separado para poder ser conferido em teste sem rodar nada."""
     parser = argparse.ArgumentParser(prog="bgh", description=t("cli.help.prog"))
     sub = parser.add_subparsers(dest="cmd")
     chat_p = sub.add_parser("chat", help=t("cli.help.chat"))
     chat_p.add_argument("--maximizar", action="store_true", help=t("cli.chat.maximizar"))
     chat_p.set_defaults(func=chat)
+    run_p = sub.add_parser("run", help=t("cli.help.run"))
+    run_p.add_argument("pedido", nargs="+", help=t("cli.run.pedido"))
+    run_p.set_defaults(func=run_cmd)
     setup_p = sub.add_parser("setup", help=t("cli.help.setup"))
     setup_p.add_argument("--provider", choices=["deepseek", "nubesbr", "local"], default=None)
     setup_p.add_argument("--api-key", default=None)
@@ -486,6 +558,11 @@ def main(argv=None) -> int:
     appr_p.add_argument("action", nargs="?", default="list", choices=["list", "clear", "remove"])
     appr_p.add_argument("index", nargs="?", type=int, default=0)
     appr_p.set_defaults(func=approvals)
+    tel_p = sub.add_parser("telegram", help=t("cli.help.telegram"))
+    tel_p.add_argument("--parar", action="store_true", help=t("cli.telegram.parar"))
+    tel_p.add_argument("--status", action="store_true", help=t("cli.telegram.status"))
+    tel_p.add_argument("--quem", action="store_true", help=t("cli.telegram.quem"))
+    tel_p.set_defaults(func=telegram)
     app_p = sub.add_parser("app", help=t("cli.help.app"))
     app_p.add_argument("--rede", action="store_true", help=t("cli.app.rede"))
     app_p.add_argument("--local", action="store_true", help=t("cli.app.local"))
@@ -493,7 +570,14 @@ def main(argv=None) -> int:
     app_p.add_argument("--no-browser", dest="no_browser", action="store_true",
                        help=t("cli.app.no_browser"))
     app_p.set_defaults(func=app)
+    return parser
 
+
+def main(argv=None) -> int:
+    from .config import saved_lang
+
+    i18n.set_lang(saved_lang())   # --help e as mensagens tambem no idioma salvo
+    parser = build_parser()
     args = parser.parse_args(argv)
     if not getattr(args, "func", None):
         # Sem subcomando: o menu de entrada decide (e as Configuracoes voltam pro menu).

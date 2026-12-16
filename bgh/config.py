@@ -165,6 +165,13 @@ DEFAULTS = {
     # Idioma da interface: pt | en | es. O instalador pergunta no inicio e o
     # comando /lingua troca a qualquer momento (fica salvo aqui).
     "lang": "pt",
+    # Telegram (terceiro canal): a chave que o @BotFather entrega, o chat_id de
+    # QUEM MANDA no bot e a lista FECHADA de chats aceitos. Sem dono cadastrado o
+    # bot fica mudo. O arquivo ja e salvo 600 (mesma politica da api_key) e a
+    # chave nunca sai inteira na tela. Configurado por /telegram.
+    "telegram_bot_token": "",
+    "telegram_owner_chat_id": "",
+    "telegram_chats": [],
     # A partir de quantos GB de rascunhos a ABERTURA avisa que a pasta `scratch`
     # esta cheia. Ajustado pelo proprio comando: `/limpar 5GB` grava 5 aqui.
     # 3 de fabrica: abaixo disso a limpeza nao muda nada no uso da maquina.
@@ -445,6 +452,22 @@ def _podar_backups_antigos() -> None:
             velha.unlink()
     except OSError:
         pass
+
+
+def em_teste() -> bool:
+    """True quando quem roda e a SUITE DE TESTES, nao a pessoa.
+
+    Instalar timer ou servico mexe na maquina de verdade (~/.config/systemd/user,
+    Agendador de Tarefas, launchd) e isso NAO obedece BGH_HOME: o teste cairia no
+    sistema do usuario. A fusao fecha esse caminho; quem precisa do efeito no teste
+    troca a funcao por um fake, como ja fazem os testes de /schedule e /telegram.
+    """
+    return os.environ.get("BGH_TESTE") == "1"
+
+
+def recusar_teste() -> tuple[bool, str]:
+    """A recusa que os instaladores de servico devolvem quando e teste."""
+    return False, "nada foi instalado no sistema: isto e' execucao de teste"
 
 
 def save_config(cfg: dict) -> None:

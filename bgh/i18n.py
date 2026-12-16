@@ -115,6 +115,10 @@ ALIASES = {
     # retoma. Apelidos curtos porque quem usa TEO digita pouco (idoso/crianca).
     "sessions": ("sessoes", "sessions", "sesiones", "historicos", "historico"),
     "open": ("abrir", "open", "abrir", "retomar", "resume"),
+    # Rotinas marcadas (/schedule): a pessoa escolhe por numero, nunca digita.
+    "schedule": ("schedule", "agenda", "rotina", "rotinas", "horarios"),
+    # Terceiro canal (o chat do telefone). O nome e o mesmo nos tres idiomas.
+    "telegram": ("telegram", "telegram", "telegram", "telefone", "celular"),
 }
 
 # Como cada comando aparece ESCRITO na ajuda/avisos, por idioma.
@@ -154,6 +158,8 @@ CMD = {
     "zoom": ("/zoom", "/zoom", "/zoom"),
     "sessions": ("/sessoes", "/sessions", "/sesiones"),
     "open": ("/abrir", "/open", "/abrir"),
+    "schedule": ("/schedule", "/schedule", "/agenda"),
+    "telegram": ("/telegram", "/telegram", "/telegram"),
 }
 
 
@@ -496,6 +502,20 @@ HELP_SECTIONS = [
          "abre a tela do navegador (no navegador, o botao Terminal traz de volta)",
          "opens the browser screen (inside it, the Terminal button comes back)",
          "abre la pantalla del navegador (dentro de ella, el boton Terminal vuelve)"),
+        ("/telegram", "/telegram", "/telegram",
+         "conversar com o TEO pelo Telegram (o telefone): configurar, alterar ou "
+         "apagar; so o dono do bot manda pedido e licenca chega na conversa dele",
+         "talk to TEO on Telegram (the phone): set up, change or delete; only the "
+         "bot owner sends requests and approval lands in that chat",
+         "hablar con el TEO por Telegram (el telefono): configurar, cambiar o "
+         "borrar; solo el dueno del bot envia ordenes y la licencia llega a su chat"),
+        ("/schedule", "/schedule", "/agenda",
+         "rotinas marcadas: o TEO roda sozinho no horario (limpar downloads, "
+         "backup, o pedido que voce escrever); 1x/dia cobra a hora",
+         "scheduled routines: TEO runs them on its own at the set time (clean "
+         "downloads, backup, whatever you wrote); daily asks for the hour",
+         "rutinas programadas: el TEO las ejecuta solo a la hora fijada (limpiar "
+         "descargas, copia de seguridad, lo que tu escribas); 1 vez al dia pide la hora"),
         ("/sair", "/exit", "/salir", "encerra", "quits", "cierra"),
     ]),
 ]
@@ -2446,6 +2466,12 @@ CLI = {
                       "TEO - agente local simple"),
     "cli.help.chat": ("conversa interativa (padrao)", "interactive chat (default)",
                       "conversacion interactiva (predeterminado)"),
+    "cli.help.run": ("roda UM pedido sem abrir tela (uso por agenda e Telegram)",
+                     "run ONE request without opening a window (for schedules and Telegram)",
+                     "ejecuta UNA orden sin abrir ventana (para agenda y Telegram)"),
+    "cli.run.pedido": ("o pedido que sera executado uma vez",
+                       "the request to run once",
+                       "la orden que se ejecutara una vez"),
     "cli.help.setup": ("configurar o modelo em 1 minuto", "set up the model in 1 minute",
                        "configurar el modelo en 1 minuto"),
     "cli.help.doctor": ("diagnostico da maquina e da conexao",
@@ -3159,6 +3185,241 @@ APP = {
                           "send to someone",
                           "guarda la conversacion en ~/Documentos (texto simple) "
                           "para mandarla a alguien"),
+    # ---------- /schedule (rotinas marcadas): textos da tela em 3 idiomas -------
+    "cmd.agenda.title": ("Rotinas marcadas", "Scheduled routines",
+                         "Rutinas programadas"),
+    "cmd.agenda.ask": ("o que voce quer fazer com as rotinas?",
+                       "what do you want to do with the routines?",
+                       "que quieres hacer con las rutinas?"),
+    "cmd.agenda.op.criar": ("criar uma rotina nova", "create a new routine",
+                            "crear una rutina nueva"),
+    "cmd.agenda.op.listar": ("listar as rotinas marcadas", "list the routines",
+                             "listar las rutinas"),
+    "cmd.agenda.op.apagar": ("apagar uma rotina", "delete a routine",
+                             "borrar una rutina"),
+    "cmd.agenda.q.pedido": ("o que o TEO deve rodar nessa rotina? "
+                            "(escreva o pedido como voce escreveria aqui)",
+                            "what should TEO run in this routine? (write the "
+                            "request exactly as you would type it here)",
+                            "que debe ejecutar el TEO en esta rutina? escribe la "
+                            "orden tal como la escribirias aqui"),
+    "cmd.agenda.q.quando": ("com que frequencia?", "how often?",
+                            "con que frecuencia?"),
+    "cmd.agenda.q.hora": ("a que hora? (formato 04:30)", "at what time? (04:30)",
+                          "a que hora? (formato 04:30)"),
+    "cmd.agenda.cancelar": ("cancelar (nao mudar nada)", "cancel (change nothing)",
+                            "cancelar (no cambiar nada)"),
+    "cmd.agenda.criada": ("rotina marcada: {quando} - {pedido} ({detalhe})",
+                          "routine scheduled: {quando} - {pedido} ({detalhe})",
+                          "rutina programada: {quando} - {pedido} ({detalhe})"),
+    "cmd.agenda.ruim": ("isso nao esta na lista de horarios. Use os numeros do menu.",
+                        "that time is not in the menu. Use the menu numbers.",
+                        "ese horario no esta en la lista. Usa los numeros del menu."),
+    "cmd.agenda.sem_pedido": ("sem pedido escrito: nenhuma rotina foi criada.",
+                             "no request written: no routine was created.",
+                             "sin orden escrita: no se creo ninguna rutina."),
+    "cmd.agenda.vazia": ("nenhuma rotina marcada nesta maquina.",
+                         "no scheduled routine on this machine.",
+                         "no hay rutinas programadas en esta maquina."),
+    "cmd.agenda.apagar_ask": ("qual rotina voce quer apagar? (numero do menu)",
+                              "which routine should be deleted? (menu number)",
+                              "que rutina quieres borrar? (numero del menu)"),
+    "cmd.agenda.apagada": ("rotina apagada: {pedido} ({detalhe})",
+                           "routine deleted: {pedido} ({detalhe})",
+                           "rutina borrada: {pedido} ({detalhe})"),
+    "cmd.agenda.nao_achada": ("essa rotina nao existe. Nada foi apagado.",
+                              "that routine does not exist. Nothing was deleted.",
+                              "esa rutina no existe. No se borro nada."),
+    "cmd.agenda.instala_falha": ("a rotina ficou guardada, mas o horario no sistema "
+                                 "nao foi instalado: {erro}",
+                                 "the routine was saved but the system timer was "
+                                 "not installed: {erro}",
+                                 "la rutina quedo guardada pero el horario del "
+                                 "sistema no se instalo: {erro}"),
+    # ---------- Telegram (terceiro canal) ---------------------------------------
+    "cmd.telegram.title": ("Telegram (o telefone)", "Telegram (the phone)",
+                           "Telegram (el telefono)"),
+    "cmd.telegram.ask": ("o que voce quer fazer com o Telegram?",
+                         "what do you want to do with Telegram?",
+                         "que quieres hacer con Telegram?"),
+    "cmd.telegram.op.configurar": ("configurar ou mudar o Telegram",
+                                   "set up or change Telegram",
+                                   "configurar o cambiar Telegram"),
+    "cmd.telegram.op.status": ("ver como esta agora", "see how it is now",
+                               "ver como esta ahora"),
+    "cmd.telegram.op.apagar": ("apagar o Telegram desta maquina",
+                               "delete Telegram from this machine",
+                               "borrar Telegram de esta maquina"),
+    "cmd.telegram.q.token": ("cole aqui a chave que o @BotFather entregou "
+                             "(ela fica guardada so para o seu usuario)",
+                             "paste here the key the @BotFather gave you (it is "
+                             "stored readable only by your user)",
+                             "pegue aqui la llave que le dio @BotFather (queda "
+                             "guardada legible solo por su usuario)"),
+    "cmd.telegram.q.chat": ("agora abra o bot no seu telefone e mande /start. "
+                            "Depois me diga o NUMERO do seu chat (aparece na lista "
+                            "que eu vou mostrar)",
+                            "now open the bot on your phone and send /start. Then "
+                            "tell me the NUMBER of your chat (it shows in the list "
+                            "I will print)",
+                            "abra el bot en su telefono y envie /start. Luego digame "
+                            "el NUMERO de su chat (aparece en la lista que mostrare)"),
+    "cmd.telegram.q.start": ("abra o bot no seu telefone (busque o nome dele no "
+                             "Telegram) e mande /start. Quando tiver mandado, "
+                             "pressione ENTER aqui",
+                             "open the bot on your phone (search its name in "
+                             "Telegram) and send /start. Once sent, press ENTER here",
+                             "abra el bot en su telefono (busque su nombre en "
+                             "Telegram) y envie /start. Cuando lo haya enviado, "
+                             "presione ENTER aqui"),
+    "cmd.telegram.chat_encontrado": ("encontrei quem ja falou com este bot: {lista}",
+                                     "I found who already talked to this bot: {lista}",
+                                     "encontre a quien ya hablo con este bot: {lista}"),
+    "cmd.telegram.chat_bot_novo": ("ainda nao encontrei ninguem que tenha falado "
+                                    "com este bot - se voce acabou de cria-lo, abra "
+                                    "no telefone, mande /start e tente de novo; ou "
+                                    "digite o numero do seu chat agora",
+                                    "I still found nobody who has talked to this bot "
+                                    "- if you just created it, open it on your phone, "
+                                    "send /start and try again; or type your chat "
+                                    "number now",
+                                    "aun no encuentro a nadie que haya hablado con "
+                                    "este bot - si lo acabo de crear, abralo en el "
+                                    "telefono, envie /start e intente de nuevo; o "
+                                    "escriba el numero de su chat ahora"),
+    "cmd.telegram.chat_nao_achou": ("ainda nao encontrei nenhum chat ({erro}) - "
+                                    "abra o bot no telefone, mande /start e depois "
+                                    "digite o numero se ele aparecer",
+                                    "no chat found yet ({erro}) - open the bot on "
+                                    "your phone, send /start, then type the number "
+                                    "if it shows up",
+                                    "aun no encuentro ningun chat ({erro}) - abra el "
+                                    "bot en su telefono, envie /start y escriba el "
+                                    "numero si aparece"),
+    "cmd.telegram.q.qual": ("mais de um chat falou com o bot: qual deles e o seu?",
+                            "more than one chat talked to the bot: which one is yours?",
+                            "mas de un chat hablo con el bot: cual es el suyo?"),
+    "cmd.telegram.q.autostart": ("o gateway deve ligar sozinho quando o computador "
+                                 "iniciar?", "should the gateway start automatically "
+                                 "when the computer boots?",
+                                 "debe el gateway iniciar solo cuando arranca el "
+                                 "computador?"),
+    "cmd.telegram.sim": ("sim, ligar sozinho", "yes, start automatically",
+                         "si, iniciar solo"),
+    "cmd.telegram.nao": ("nao, eu ligo quando quiser", "no, I will start it myself",
+                         "no, lo inicio yo cuando quiera"),
+    "cmd.telegram.testando": ("testando a conexao com o bot...",
+                              "testing the connection with the bot...",
+                              "probando la conexion con el bot..."),
+    "cmd.telegram.bot_ok": ("conexao certa: o bot se chama {nome}",
+                            "connection ok: the bot is named {nome}",
+                            "conexion correcta: el bot se llama {nome}"),
+    "cmd.telegram.bot_ruim": ("a conexao FALHOU: {erro}. Nada foi mudado.",
+                              "the connection FAILED: {erro}. Nothing was changed.",
+                              "la conexion FALLO: {erro}. No se cambio nada."),
+    "cmd.telegram.configurado": ("Telegram configurado: bot {nome}, dono {dono}. "
+                                 "{detalhe}",
+                                 "Telegram configured: bot {nome}, owner {dono}. "
+                                 "{detalhe}",
+                                 "Telegram configurado: bot {nome}, dueno {dono}. "
+                                 "{detalhe}"),
+    "cmd.telegram.status_on": ("Telegram ligado: bot {chave}, dono {dono}, "
+                               "chats aceitos {chats}. Gateway: {servico}",
+                               "Telegram on: bot {chave}, owner {dono}, allowed "
+                               "chats {chats}. Gateway: {servico}",
+                               "Telegram activo: bot {chave}, dueno {dono}, chats "
+                               "permitidos {chats}. Gateway: {servico}"),
+    "cmd.telegram.status_off": ("Telegram desligado nesta maquina. Para ligar: "
+                                "{cmd} configurar",
+                                "Telegram is off on this machine. To turn it on: "
+                                "{cmd} set up",
+                                "Telegram apagado en esta maquina. Para activarlo: "
+                                "{cmd} configurar"),
+    "cmd.telegram.apagado": ("Telegram apagado desta maquina ({detalhe}). O seu "
+                             "provedor de modelo nao mudou.",
+                             "Telegram deleted from this machine ({detalhe}). Your "
+                             "model provider was not changed.",
+                             "Telegram borrado de esta maquina ({detalhe}). Su "
+                             "proveedor de modelo no cambio."),
+    "cmd.telegram.sem_chat": ("sem numero de chat: o Telegram ficou configurado "
+                              "MUDO (ninguem pode mandar). Refaca com {cmd} configurar",
+                              "no chat number: Telegram was saved but MUTE (nobody "
+                              "may send). Do it again with {cmd} set up",
+                              "sin numero de chat: Telegram quedo configurado pero "
+                              "MUDO (nadie puede enviar). Repita con {cmd} configurar"),
+    "cmd.telegram.cancelar": ("cancelado: nada mudou no Telegram.",
+                              "cancelled: nothing changed in Telegram.",
+                              "cancelado: no cambio nada en Telegram."),
+    "tg.licenca.titulo": ("LICENCA PEDIDA PELO TELEGRAM",
+                          "APPROVAL ASKED ON TELEGRAM",
+                          "LICENCIA PEDIDA POR TELEGRAM"),
+    "tg.licenca.pergunta": ("Responda aqui o NUMERO (1 desta vez, 2 nesta "
+                            "conversa, 3 sempre, 4 nao). Sem resposta nada roda.",
+                            "Reply here with the NUMBER (1 this time, 2 this "
+                            "conversation, 3 always, 4 no). Without an answer "
+                            "nothing runs.",
+                            "Responda aqui el NUMERO (1 esta vez, 2 en esta "
+                            "conversacion, 3 siempre, 4 no). Sin respuesta no se "
+                            "ejecuta nada."),
+    "tg.sem_chave": ("o TEO ainda nao tem a chave do bot do Telegram",
+                     "the TEO has no Telegram bot key yet",
+                     "el TEO todavia no tiene la llave del bot de Telegram"),
+    "tg.chave_ruim": ("essa chave do bot nao vale (veja se copiou inteira e sem "
+                      "espaco, ou se o @BotFather nao apagou a antiga)",
+                      "this bot key does not work (check it was pasted complete, "
+                      "with no spaces, or that @BotFather did not delete the old one)",
+                      "esa llave del bot no sirve (revise que copi6 entera y sin "
+                      "espacios, o si @BotFather no borr6 la anterior)"),
+    "tg.trabalhando": ("trabalhando nisso: {nome}",
+                       "working on it: {nome}",
+                       "trabajando en eso: {nome}"),
+    "tg.conflito_leitor": ("mais de uma janela esta lendo este bot ao mesmo tempo "
+                           "(o Telegram deixa so uma) - desligue a outra e tente de novo",
+                           "more than one window is reading this bot at the same time "
+                           "(Telegram allows only one) - turn the other off and try again",
+                           "mas de una ventana esta leyendo este bot al mismo tiempo "
+                           "(Telegram permite solo una) - apague la otra e intente de nuevo"),
+    "tg.servidor_ocupado": ("o servidor do Telegram nao respondeu agora "
+                            "(nada na sua maquina esta quebrado, tente de novo)",
+                            "the Telegram server did not answer now "
+                            "(the problem is not your key)",
+                            "el servidor de Telegram no respondio ahora "
+                            "(el problema no es su llave)"),
+    "tg.falha_rede": ("nao consegui falar com o Telegram (sem internet, sem "
+                      "chave valida ou servidor ocupado)",
+                      "could not reach Telegram (no internet, invalid key or busy "
+                      "server)",
+                      "no pude hablar con Telegram (sin internet, llave invalida "
+                      "o servidor ocupado)"),
+    "tg.falha_turno": ("deu erro nesse pedido: {erro}",
+                       "that request failed: {erro}",
+                       "esa orden fallo: {erro}"),
+    "tg.nao_configurado": ("Telegram ainda nao esta configurado no TEO "
+                           "(falta a chave do bot ou o chat do dono).",
+                           "Telegram is not set up on TEO yet (the bot key or the "
+                           "owner chat is missing).",
+                           "Telegram todavia no esta configurado en el TEO (falta "
+                           "la llave del bot o el chat del dueno)."),
+    "tg.sem_texto": ("(o TEO terminou sem texto)",
+                     "(TEO finished without text)",
+                     "(el TEO termino sin texto)"),
+    "cmd.agenda.uso": ("esta tela nao tem menu numerado: use /schedule listar "
+                       "para ver as rotinas e /schedule apagar <id> para tirar uma",
+                       "this screen has no numbered menu: use /schedule list to see "
+                       "the routines and /schedule delete <id> to remove one",
+                       "esta pantalla no tiene menu numerado: use /agenda listar "
+                       "para ver las rutinas y /agenda borrar <id> para quitar una"),
+    "cmd.agenda.hora_ruim": ("hora invalida (use 04:30). Nenhuma rotina criada.",
+                             "invalid time (use 04:30). No routine created.",
+                             "hora invalida (use 04:30). No se creo rutina."),
+    "app.cmd.telegram": ("/telegram", "/telegram", "/telegram"),
+    "app.help.telegram": ("Telegram: configurar, alterar ou apagar o canal do telefone",
+                          "Telegram: set up, change or delete the phone channel",
+                          "Telegram: configurar, cambiar o borrar el canal del telefono"),
+    "app.cmd.schedule": ("/schedule", "/schedule", "/agenda"),
+    "app.help.schedule": ("rotinas marcadas: o TEO roda sozinho no horario",
+                          "scheduled routines: TEO runs them on its own at the time",
+                          "rutinas programadas: el TEO las ejecuta solo a la hora"),
     "app.cmd.reserva": ("/reserva <numero>", "/reserve <number>", "/reserva <numero>"),
     "app.help.reserva": ("provedor de reserva para quando o principal nao responde",
                          "backup provider for when the main one does not answer",
@@ -3288,6 +3549,33 @@ APP = {
     "app.sair_confirmar": ("O TEO ainda esta trabalhando. Sair agora mesmo?",
                            "TEO is still working. Leave right now?",
                            "El TEO todavia esta trabajando. Salir ahora mismo?"),
+    "cli.help.telegram": ("mantem o gateway do Telegram ligado nesta maquina "
+                          "(o autostart chama este comando)",
+                          "keep the Telegram gateway running on this machine "
+                          "(the autostart calls this command)",
+                          "mantiene la pasarela de Telegram en esta maquina "
+                          "(el autostart llama este comando)"),
+    "cli.telegram.parar": ("desliga o gateway do Telegram",
+                           "stop the Telegram gateway",
+                           "apaga la pasarela de Telegram"),
+    "cli.telegram.quem": ("mostra os chats que ja falaram com este bot "
+                          "(para descobrir o numero do seu)",
+                          "show the chats that already talked to this bot "
+                          "(to find out your own number)",
+                          "muestra los chats que ya hablaron con este bot "
+                          "(para descubrir su numero)"),
+    "cli.telegram.quem.vazio": ("nenhum chat falou com este bot ainda - abra o "
+                                "bot no Telegram e mande /start",
+                                "no chat has talked to this bot yet - open the bot "
+                                "in Telegram and send /start",
+                                "ningun chat hablo con este bot todavia - abra el "
+                                "bot en Telegram y envie /start"),
+    "cli.telegram.quem.titulo": ("chats que falaram com este bot:",
+                                 "chats that talked to this bot:",
+                                 "chats que hablaron con este bot:"),
+    "cli.telegram.status": ("mostra se o gateway esta ligado",
+                            "show whether the gateway is running",
+                            "muestra si la pasarela esta activa"),
     "cli.help.app": ("tela do TEO no navegador (mesmo agente, mesma memoria)",
                      "TEO screen in the browser (same agent, same memory)",
                      "pantalla del TEO en el navegador (mismo agente, misma memoria)"),
@@ -3387,10 +3675,59 @@ APP_ITENS = (("sec", "dia"),
     ("item", "ajuda"),("item", "escrever"),("item", "anexar"),("item", "parar"),("item", "novo"),("item", "sessoes"),
     ("item", "abrir"),
     ("item", "mem"),("item", "buscar"),("item", "exportar"),("sec", "ajustes"),("item", "modelo"),("item", "provedor"),("item", "reserva"),("item", "handoff"),("item", "configurar"),("item", "lingua"),("item", "fundo"),("item", "ctx"),("item", "teto"),("item", "temperatura"),("item", "pensamento"),("sec", "quando"),
-    ("item", "erro"),("item", "skills"),("item", "zoom"),("item", "site"),("item", "doctor"),("item", "atualizar"),("item", "limpar"),("item", "sobre"),("sec", "tela"),("item", "terminal"),("item", "sair"),("sec", "terminal"),("item", "so_terminal"))
+    ("item", "schedule"),("item", "telegram"),("item", "erro"),("item", "skills"),("item", "zoom"),("item", "site"),("item", "doctor"),("item", "atualizar"),("item", "limpar"),("item", "sobre"),("sec", "tela"),("item", "terminal"),("item", "sair"),("sec", "terminal"),("item", "so_terminal"))
 
 # Alias historico: codigo antigo importava HELP_APP do app_servidor; continua valendo.
 HELP_APP = APP_ITENS
+
+# Os horarios do menu numerado do /schedule, por idioma (a pessoa escolhe por
+# numero; nunca digita o intervalo). A ordem e a mesma de agenda.INTERVALOS.
+INTERVALO_LABELS = {
+    "1min": ("1 minuto", "1 minute", "1 minuto"),
+    "5min": ("5 minutos", "5 minutes", "5 minutos"),
+    "30min": ("30 minutos", "30 minutes", "30 minutos"),
+    "1h": ("1 hora", "1 hour", "1 hora"),
+    "2h": ("2 horas", "2 hours", "2 horas"),
+    "5h": ("5 horas", "5 hours", "5 horas"),
+    "6h": ("6 horas", "6 hours", "6 horas"),
+    "8h": ("8 horas", "8 hours", "8 horas"),
+    "12h": ("12 horas", "12 hours", "12 horas"),
+    "1x/dia": ("1 vez por dia (pergunta a hora)", "once a day (asks the hour)",
+               "1 vez al dia (pregunta la hora)"),
+}
+
+_INTERVALOS_ORDEM = ("1min", "5min", "30min", "1h", "2h", "5h", "6h", "8h",
+                     "12h", "1x/dia")
+
+
+def intervalo_opcoes() -> list[str]:
+    """Os horarios como a tela os mostra, na ordem dos numeros do menu."""
+    i = lang_index()
+    return [INTERVALO_LABELS[token][i] for token in _INTERVALOS_ORDEM]
+
+
+def intervalo_from_answer(raw: str) -> str | None:
+    """A escolha da pessoa (numero do menu ou texto) vira o codigo do intervalo.
+
+    Devolve None quando nao bate nenhum horario: quem recebe decide o aviso.
+    """
+    texto = (raw or "").strip().lower()
+    if not texto:
+        return None
+    if texto.isdigit():
+        n = int(texto)
+        if 1 <= n <= len(_INTERVALOS_ORDEM):
+            return _INTERVALOS_ORDEM[n - 1]
+        return None
+    i = lang_index()
+    for token in _INTERVALOS_ORDEM:
+        if any(texto == str(label).split("(")[0].strip()
+               for label in INTERVALO_LABELS[token]):
+            return token
+        if texto == token.lower():
+            return token
+    return None
+
 
 def help_table() -> list[tuple[str, list[tuple[str, str]]]]:
     """Ajuda pronta para desenhar: [(cabecalho, [(comando, explicacao), ...]), ...]."""

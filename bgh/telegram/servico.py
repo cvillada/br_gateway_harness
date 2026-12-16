@@ -1,0 +1,271 @@
+"""Servico RESIDENTE do gateway do Telegram (o autostart da instalacao).
+
+Diferente das rotinas do /schedule (que o timer dispara de tempos em tempos), o
+gateway fica VIVO e ocioso: o long polling deixa o servidor do Telegram segurando
+a conexao, entao o custo e uma consulta por mensagem recebida, nao um reloginho.
+
+Cada sistema operacional tem o seu jeito de manter um programa vivo:
+  Linux  -> systemd --user: teo-telegram.service em ~/.config/systemd/user
+  Windows-> Agendador de Tarefas (schtasks /sc ONLOGON) + iniciar com a sessao
+  macOS  -> launchd: plist com RunAtLoad=true em ~/Library/LaunchAgents
+
+Instalar e derrubar sempre passam pela decisao da pessoa (o /telegram pergunta);
+nada aqui se instala escondido.
+"""
+
+from __future__ import annotations
+
+import platform
+import subprocess
+import sys
+from pathlib import Path
+
+SERVICO = "bgh.telegram.gateway"
+NOME_LINUX = "teo-telegram"
+NOME_WIN = "TEO-Telegram"
+NOME_MAC = "br.teo.telegram"
+
+
+def so_atual() -> str:
+    """linux | windows | darwin."""
+    return platform.system().lower()
+
+
+def congelado() -> bool:
+    """True quando o TEO roda como BINARIO UNICO (PyInstaller: TEO / TEO.exe).
+
+    Nesse caso nao existe um "python" na maquina da pessoa: sys.executable e o
+    proprio TEO. Montar a linha com `python -m modulo` criaria um servico que
+    nunca nasce - por isso a linha muda para o SUBCOMANDO do proprio binario.
+    """
+    return bool(getattr(sys, "frozen", False))
+
+
+def _comando() -> str:
+    """A linha exata que o servico mantem viva, valida nos dois modos:
+
+    instalado por pip  -> python -m bgh.telegram.gateway
+    binario unico      -> /caminho/do/TEO telegram
+    """
+    if congelado():
+        return '"' + sys.executable + '" telegram'
+    return '"' + sys.executable + '" -m ' + SERVICO
+
+
+def _pasta_do_modulo() -> str:
+    """De onde o 'python -m bgh...' consegue importar o pacote.
+
+    Binario unico: nao precisa de pasta nenhuma (devolve o proprio home, que o
+    systemd aceita). Instalado por pip: idem. Rodando do codigo-fonte: a raiz do
+    repositorio, que e o pai desta arquivo.
+    """
+    if congelado():
+        return str(Path.home())
+    return str(Path(__file__).resolve().parents[2])
+
+
+def _unit_conteudo() -> str:
+    """Unidade systemd: residente, reinicia sozinha se cair, para com SIGTERM."""
+    linhas = [
+        "[Unit]",
+        "Description=TEO gateway do Telegram",
+        "",
+        "[Service]",
+        "Type=simple",
+        "ExecStart=" + _linha_systemd(),
+        # Rodando do REPOSITORIO (sem pip install), o modulo bgh so existe dentro
+        # desta pasta. Sem WorkingDirectory o systemd acorda em ~ e da
+        # "No module named 'bgh" - medido nesta maquina em 16/12/2026.
+        "WorkingDirectory=" + _pasta_do_modulo(),
+        "Restart=always",
+        "RestartSec=15",
+        "KillSignal=SIGTERM",
+        "TimeoutStopSec=20",
+        "",
+        "[Install]",
+        "WantedBy=default.target",
+        "",
+    ]
+    return "\n".join(linhas)
+
+
+def _partes() -> list[str]:
+    """O comando dividido em partes (sem aspa nenhuma dentro de cada parte)."""
+    if congelado():
+        return [sys.executable, "telegram"]
+    return [sys.executable, "-m", SERVICO]
+
+
+def _linha_systemd() -> str:
+    """systemd roda direto (sem shell): entao NADA de aspa na linha."""
+    return " ".join(_partes())
+
+
+def _linha_schtasks() -> str:
+    """O Agendador do Windows precisa da aspa porque passa por cmd."""
+    partes = _partes()
+    return '"' + partes[0] + '" ' + " ".join(partes[1:])
+
+
+def _linha_launchd() -> list[str]:
+    """launchd quer uma lista; cada item vira um <string> no plist."""
+    return _partes()
+
+
+def instalar_linux() -> tuple[bool, str]:
+    caminho = Path.home() / ".config" / "systemd" / "user" / (NOME_LINUX + ".service")
+    try:
+        caminho.parent.mkdir(parents=True, exist_ok=True)
+        caminho.write_text(_unit_conteudo(), encoding="utf-8")
+        subprocess.run(["systemctl", "--user", "daemon-reload"], check=True,
+                       capture_output=True, timeout=30)
+        subprocess.run(["systemctl", "--user", "enable", "--now", NOME_LINUX + ".service"],
+                       check=True, capture_output=True, timeout=30)
+        return True, "servico ativo (" + NOME_LINUX + ".service)"
+    except Exception as exc:  # noqa: BLE001
+        return False, "nao consegui ativar o servico: " + str(exc)
+
+
+def derrubar_linux() -> tuple[bool, str]:
+    caminho = Path.home() / ".config" / "systemd" / "user" / (NOME_LINUX + ".service")
+    try:
+        subprocess.run(["systemctl", "--user", "disable", "--now", NOME_LINUX + ".service"],
+                       capture_output=True, timeout=30)
+        if caminho.exists():
+            caminho.unlink()
+        subprocess.run(["systemctl", "--user", "daemon-reload"],
+                       capture_output=True, timeout=30)
+        return True, "servico removido"
+    except Exception as exc:  # noqa: BLE001
+        return False, "falha ao remover: " + str(exc)
+
+
+def status_linux() -> str:
+    try:
+        resultado = subprocess.run(["systemctl", "--user", "is-active",
+                                    NOME_LINUX + ".service"],
+                                   capture_output=True, text=True, timeout=20)
+        return (resultado.stdout or "").strip() or "desconhecido"
+    except Exception:  # noqa: BLE001
+        return "desconhecido"
+
+
+def instalar_windows() -> tuple[bool, str]:
+    """Tarefa no Agendador que roda quando a pessoa entra no Windows."""
+    try:
+        subprocess.run(["schtasks", "/create", "/tn", NOME_WIN,
+                        "/tr", _linha_schtasks(),
+                        "/sc", "ONLOGON", "/f"],
+                       check=True, capture_output=True, timeout=30)
+        subprocess.run(["schtasks", "/run", "/tn", NOME_WIN],
+                       capture_output=True, timeout=30)
+        return True, "tarefa ativa no Agendador (" + NOME_WIN + ")"
+    except Exception as exc:  # noqa: BLE001
+        return False, "nao consegui criar a tarefa: " + str(exc)
+
+
+def derrubar_windows() -> tuple[bool, str]:
+    try:
+        subprocess.run(["schtasks", "/end", "/tn", NOME_WIN, "/f"],
+                       capture_output=True, timeout=30)
+        subprocess.run(["schtasks", "/delete", "/tn", NOME_WIN, "/f"],
+                       check=True, capture_output=True, timeout=30)
+        return True, "tarefa removida"
+    except Exception as exc:  # noqa: BLE001
+        return False, "falha ao remover: " + str(exc)
+
+
+def _plist_conteudo() -> str:
+    args = _linha_launchd()
+    array = "".join("        <string>" + a + "</string>\n" for a in args)
+    cabec = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+             '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
+             '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
+             '<plist version="1.0"><dict>\n'
+             + "    <key>Label</key><string>" + NOME_MAC + "</string>\n"
+             + "    <key>ProgramArguments</key>\n"
+             + "    <array>\n" + array + "    </array>\n")
+    cauda = ("    <key>RunAtLoad</key><true/>\n"
+             "    <key>KeepAlive</key><true/>\n"
+             "</dict></plist>\n")
+    return cabec + cauda
+
+
+def instalar_macos() -> tuple[bool, str]:
+    pasta = Path.home() / "Library" / "LaunchAgents"
+    alvo = pasta / (NOME_MAC + ".plist")
+    try:
+        pasta.mkdir(parents=True, exist_ok=True)
+        alvo.write_text(_plist_conteudo(), encoding="utf-8")
+        subprocess.run(["launchctl", "load", str(alvo)], check=True,
+                       capture_output=True, timeout=30)
+        return True, "agente launchd ativo (" + alvo.name + ")"
+    except Exception as exc:  # noqa: BLE001
+        return False, "nao consegui ativar o launchd: " + str(exc)
+
+
+def derrubar_macos() -> tuple[bool, str]:
+    alvo = Path.home() / "Library" / "LaunchAgents" / (NOME_MAC + ".plist")
+    try:
+        subprocess.run(["launchctl", "unload", str(alvo)], capture_output=True,
+                       timeout=30)
+        if alvo.exists():
+            alvo.unlink()
+        return True, "agente removido"
+    except Exception as exc:  # noqa: BLE001
+        return False, "falha ao remover: " + str(exc)
+
+
+def status_atual() -> str:
+    """O estado do gateway para a tela, em qualquer sistema operacional."""
+    so = so_atual()
+    if so == "linux":
+        return status_linux()
+    if esta_ativo():
+        return "ativo"
+    return "parado"
+
+
+ACAO = {"linux": (instalar_linux, derrubar_linux),
+        "windows": (instalar_windows, derrubar_windows),
+        "darwin": (instalar_macos, derrubar_macos)}
+
+
+def instalar() -> tuple[bool, str]:
+    """Liga o autostart do gateway NO SO desta maquina. (ok, frase para a tela)."""
+    from ..config import em_teste, recusar_teste
+    if em_teste():
+        return recusar_teste()   # teste nunca cria servico na maquina da pessoa
+    par = ACAO.get(so_atual())
+    if par is None:
+        return False, "este sistema operacional ainda nao tem servico instalado"
+    return par[0]()
+
+
+def derrubar() -> tuple[bool, str]:
+    """Desliga o autostart do gateway (o /telegram apagar chama isto)."""
+    from ..config import em_teste, recusar_teste
+    if em_teste():
+        return recusar_teste()   # derrubar tambem: teste nao mexe no SO real
+    par = ACAO.get(so_atual())
+    if par is None:
+        return False, "este sistema operacional ainda nao tem servico instalado"
+    return par[1]()
+
+
+def esta_ativo() -> bool:
+    """O servico esta instalado na maquina? (a tela mostra antes de oferecer nada)"""
+    so = so_atual()
+    if so == "linux":
+        return status_linux() == "active"
+    if so == "darwin":
+        return (Path.home() / "Library" / "LaunchAgents"
+                / (NOME_MAC + ".plist")).exists()
+    if so == "windows":
+        try:
+            consulta = subprocess.run(["schtasks", "/query", "/tn", NOME_WIN],
+                                      capture_output=True, timeout=20)
+            return consulta.returncode == 0
+        except Exception:  # noqa: BLE001
+            return False
+    return False

@@ -4,6 +4,7 @@ Roda: .venv/bin/python tests/test_smoke.py
 BGH_HOME aponta para uma pasta temporaria ANTES de importar o pacote.
 """
 
+import inspect
 import json
 import os
 import sys
@@ -13,6 +14,10 @@ from pathlib import Path
 
 TMP = Path(tempfile.mkdtemp(prefix="bgh_test_"))
 os.environ["BGH_HOME"] = str(TMP)
+# Fusao contra estrago no sistema: timer/servico do SO (systemd, Agendador,
+# launchd) NAO obedecem BGH_HOME - sem esta flag a suite criaria unidades reais
+# na maquina de quem roda o teste (aconteceu em 16/12/2026 e virou teste verde).
+os.environ["BGH_TESTE"] = "1"
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -6976,6 +6981,1149 @@ _pf_res_media = _pf65.observe("gostei, ficou bom")            # turno exato da r
 ok("a cada REESCALA_TURNOS turnos os fatores caem pela metade (media movel)",
    _pf_res_media["turnos"] == _pf65.REESCALA_TURNOS * 3 + 1
    and _pf_res_media["disc"]["S"] < 20)                       # 0+1 ponto, depois // 2 = 0
+
+# ---------- 0.2.72 (fase 1): modo SEM TELA "bgh run" (base do schedule/telegram) --
+from bgh import headless as _hd72
+from bgh.cli import main as _cli_main72
+
+class _LLMHead72:
+    def __init__(self):
+        self.recebidos = []
+
+    def chat(self, messages, tools=None, **kw):
+        self.recebidos.append(list(messages))
+        return {"role": "assistant", "content": "- pronto"}
+
+    def summarize(self, text):
+        return "resumo fake"
+
+ok("modulo headless existe (roda turno sem abrir tela nenhuma)",
+   hasattr(_hd72, "run_once"))
+
+_llm_h72 = _LLMHead72()
+_res_h72 = _hd72.run_once(dict(core_cfg), "me diga oi", llm=_llm_h72)
+ok("run_once devolve o texto do turno e o LLM recebeu o pedido da pessoa",
+   "pronto" in _res_h72
+   and any("oi" in m.get("content", "") for m in _llm_h72.recebidos[-1]
+           if m.get("role") == "user"))
+
+ok("sem tela e sem canal de aprovacao, perigoso e RECUSADO (falha fechada)",
+   _hd72.ask_recusa("apagar arquivo", "/x/y.txt", True) == "d")
+
+ok("gateway (ex.: chat do Telegram) pode fornecer o ask e ele decide a aprovacao",
+   "pronto" in _hd72.run_once(dict(core_cfg), "oi", llm=_LLMHead72(),
+                              ask=lambda *a, **k: "o"))
+
+_sessao_h72 = Path(os.environ["BGH_HOME"], "session.json")
+_sessao_h72.write_text(json.dumps([{"role": "user", "content": "conversa da tela"}]),
+                       encoding="utf-8")
+_hd72.run_once(dict(core_cfg), "oi", llm=_LLMHead72())
+ok("run headless NAO apaga a conversa aberta na tela (session.json volta igual)",
+   json.loads(_sessao_h72.read_text())[0]["content"] == "conversa da tela")
+
+import contextlib as _ctx_h72
+import io as _io_h72
+_ajuda_h72 = _io_h72.StringIO()
+try:
+    with _ctx_h72.redirect_stdout(_ajuda_h72):
+        _cli_main72(["--help"])
+except SystemExit:
+    pass
+ok("'run' aparece na ajuda do programa (a pessoa pode digitar bgh run <pedido>)",
+   "run" in _ajuda_h72.getvalue())
+
+# ---------- 0.2.72 (fase 2): agenda de rotinas (/schedule) --------------------
+from bgh.schedule import agenda as _ag72
+
+ok("agenda mora em BGH_HOME/schedule/agenda.json (nada na pasta da pessoa)",
+   str(_ag72.AGENDA_PATH) == str(Path(os.environ["BGH_HOME"]) / "schedule" / "agenda.json"))
+
+ok("sem agenda, listar diz vazio e nao cria arquivo",
+   _ag72.listar() == [] and not _ag72.AGENDA_PATH.exists())
+
+_r72 = _ag72.add("limpar downloads", intervalo="1h")
+ok("add cria a rotina com id curto, pedido e intervalo",
+   _r72["id"] and _r72["pedido"] == "limpar downloads" and _r72["intervalo"] == "1h")
+
+_ag72.add("backup do dia", intervalo="1x/dia", hora="04:30")
+ok("1x por dia guarda a hora marcada (sempre as X horas)",
+   any(r["hora"] == "04:30" for r in _ag72.listar()))
+
+ok("listar mostra as duas rotinas", len(_ag72.listar()) == 2)
+
+_id_rapido = next(r["id"] for r in _ag72.listar() if r["intervalo"] == "1h")
+ok("apagar tira so a rotina pedida (a outra fica)",
+   _ag72.remove(_id_rapido) and len(_ag72.listar()) == 1
+   and _ag72.listar()[0]["intervalo"] == "1x/dia")
+
+ok("intervalo fora da lista e recusado com erro claro (menu sempre numerado)",
+   _ag72.add("x", intervalo="7minutos") is None)
+
+ok("todos os intervalos do menu sao aceitos (1x/dia com hora)",
+   all(_ag72.add(f"r{i}", intervalo=iv, hora="07:00" if iv == "1x/dia" else None)
+       for i, iv in enumerate(_ag72.INTERVALOS)))
+
+ok("1x/dia SEM hora e recusado (a pessoa tem que dizer as X horas)",
+   _ag72.add("sem hora", intervalo="1x/dia", hora=None) is None)
+
+ok("hora invalida ('25:99') e recusada",
+   _ag72.add("hora errada", intervalo="1x/dia", hora="25:99") is None)
+
+ok("descrever a rotina sai em texto simples (uma linha por rotina, sem tabela)",
+   all(len(l) < 140 for l in _ag72.linhas_descritivas()))
+
+ok("o gatilho roda headless (bgh run) - NUNCA abre tela",
+   "headless" in _ag72.GATILHO or "run" in _ag72.GATILHO)
+
+# ---------- 0.2.72 (fase 2b): instalar.py escreve o agendador do SO ----------
+from bgh.schedule import instalar as _ins72
+
+ok("instalar reconhece o SO desta maquina (linux/windows/darwin)",
+   _ins72.so_atual() in ("linux", "windows", "darwin"))
+ok("o comando chamado pelo timer e o gatilho headless (nunca abre tela)",
+   "bgh.schedule.gatilho" in _ins72._comando_gatilho(
+       {"id": "r1", "intervalo": "1h", "pedido": "x"}))
+_unit_serv = _ins72._unit_service({"id": "r1", "intervalo": "1h", "pedido": "x"})
+_unit_time = _ins72._unit_timer({"id": "r1", "intervalo": "1h", "pedido": "x"})
+ok("servico systemd: oneshot e ExecStart apontando para o gatilho",
+   "Type=oneshot" in _unit_serv and "ExecStart=" in _unit_serv)
+ok("timer de intervalo regular usa OnUnitActiveSec com os segundos certos",
+   "OnUnitActiveSec=3600s" in _unit_time)
+ok("timer tem Persistent (maquina ligou atrasada, a rotina roda na primeira chance)",
+   "Persistent=true" in _unit_time)
+_steady = _ins72._unit_timer({"id": "r2", "intervalo": "1x/dia",
+                              "hora": "04:30", "pedido": "x"})
+ok("1x/dia vira OnCalendar com a hora marcada",
+   "OnCalendar=*-*-* 04:30:00" in _steady and "OnUnitActiveSec" not in _steady)
+_pl = _ins72._plist({"id": "r3", "intervalo": "1x/dia", "hora": "04:30",
+                     "pedido": "x"})
+ok("plist do macOS: StartCalendarInterval com Hour e Minute",
+   "StartCalendarInterval" in _pl and "<key>Hour</key><integer>4</integer>" in _pl)
+_pl2 = _ins72._plist({"id": "r4", "intervalo": "5min", "pedido": "x"})
+ok("plist dos intervalos curtos usa StartInterval em segundos",
+   "StartInterval" in _pl2 and "<integer>300</integer>" in _pl2)
+ok("nenhum arquivo de agendador roda na maquina durante os testes",
+   not (Path.home() / ".config" / "systemd" / "user" / "teo-r1.timer").exists())
+ok("instalar e derrubar existem para os tres sistemas",
+   all(k in _ins72.ACAO for k in ("linux", "windows", "darwin")))
+
+# ---------- 0.2.72 (fase 2c): comando /schedule na tela (menu numerado) ------
+from bgh.schedule import instalar as _ins2c
+
+
+class _SinkAgenda:
+    """Affiche de teste com menu numerado e linha de texto livre."""
+
+    def __init__(self, respostas):
+        self.lines: list[str] = []
+        self.respostas = list(respostas)
+        self.pedidos_menu: list[list] = []
+        self.perguntas: list[str] = []
+
+    def line(self, text, style=None):
+        self.lines.append(str(text))
+
+    def parts(self, segments):
+        self.lines.append("".join(str(x) for x, _s in segments))
+
+    def sep(self, title=None):
+        self.lines.append("=" * 40)
+
+    def border(self):
+        self.lines.append("=" * 40)
+
+    def thinking(self, text):
+        self.lines.append(str(text))
+
+    def answer(self, text):
+        self.lines.append(str(text))
+
+    def tool_event(self, name, preview):
+        self.lines.append(name)
+
+    def ask_approval(self, label, detail, allow_always):
+        # licenca que nao deveria aparecer aqui: registra e nega (falha fechada)
+        self.lines.append("LICENCA: " + str(label))
+        return "d"
+
+    def ask_choice(self, title, label, options):
+        # igual a TuiSink.ask_choice: devolve a OPCAO (o numero vira a opcao dele)
+        self.pedidos_menu.append(list(options))
+        bruta = self.respostas.pop(0) if self.respostas else "1"
+        escolha = (options[int(bruta) - 1] if str(bruta).isdigit()
+                   and 1 <= int(bruta) <= len(options) else bruta)
+        self.lines.append("? " + title + " -> " + str(escolha))
+        return escolha
+
+    def ask_line(self, prompt, default="", secret=False):
+        self.perguntas.append(prompt)
+        resposta = self.respostas.pop(0) if self.respostas else default
+        self.lines.append("? " + prompt + " -> " + str(resposta))
+        return resposta
+
+
+def _core_agenda(respostas, rotinas_previas=None):
+    cfg_ag = dict(core_cfg)
+    cfg_ag["lang"] = "pt"
+    sink_ag = _SinkAgenda(respostas)
+    if rotinas_previas is not None:
+        from bgh.schedule import agenda as ag_pre
+        ag_pre._save(rotinas_previas)
+    llm_ag = FakeLLM([{"role": "assistant", "content": "NAO_DEVE_RODAR"}])
+    return ChatCore(cfg_ag, sink_ag, llm=llm_ag), sink_ag
+
+
+from bgh.schedule import agenda as _ag2c
+
+_instaladas: list[str] = []
+_derrubadas: list[str] = []
+_orig_inst2c = _ins2c.instalar
+_orig_derr2c = _ins2c.derrubar
+try:
+    _ins2c.instalar = lambda r: (_instaladas.append(r["id"]), (True, "timer ativo"))[1]
+    _ins2c.derrubar = lambda r: (_derrubadas.append(r["id"]), (True, "timer removido"))[1]
+
+    # 1) /schedule sozinho: menu numerado em 3 passos (criar, listar, apagar)
+    core_a, sink_a = _core_agenda([])
+    act_a = core_a.submit("/schedule")
+    ok("/schedule sem argumento mostra o menu (a pessoa escolhe por numero)",
+       act_a == "continue" and any("criar" in l.lower() for l in sink_a.lines))
+    ok("o menu traz as tres opcoes que a pessoa pediu (configura, listar, apagar)",
+       len(sink_a.pedidos_menu) >= 1 and len(sink_a.pedidos_menu[0]) == 3)
+    ok("/schedule NAO cai no turno do modelo (o LLM nao recebe nada)",
+       all("NAO_DEVE_RODAR" not in str(m.get("content", ""))
+           for m in getattr(core_a.agent.llm, "recebidos", []) or []))
+
+    # 2) criar guiado: pedido literal + intervalo por numero + hora quando 1x/dia
+    _ag2c._save([])
+    core_b, sink_b = _core_agenda(["1", "limpar downloads velhos", "1h"])
+    core_b.submit("/schedule criar")
+    rot_b = _ag2c.listar()
+    ok("criar pelo menu grava a rotina com o pedido LITERAL da pessoa",
+       len(rot_b) == 1 and rot_b[0]["pedido"] == "limpar downloads velhos")
+    ok("o intervalo vem do menu numerado (nao de dedo digitado)",
+       rot_b and rot_b[0]["intervalo"] == "1h")
+    ok("criar ja instala o timer do sistema operacional",
+       _instaladas == [rot_b[0]["id"]] if rot_b else False)
+
+    # 3) 1x/dia pergunta a hora
+    _ag2c._save([])
+    core_c, sink_c = _core_agenda(["1", "backup do dia", "1x/dia", "04:30"])
+    core_c.submit("/agenda")
+    rot_c = _ag2c.listar()
+    ok("1x/dia pede a hora e guarda no formato HH:MM",
+       len(rot_c) == 1 and rot_c[0]["hora"] == "04:30")
+    ok("/agenda (apelido em portugues) funciona igual a /schedule",
+       len(rot_c) == 1 and rot_c[0]["intervalo"] == "1x/dia")
+
+    # 4) listar mostra id, quando e o pedido
+    core_d, sink_d = _core_agenda(["2"], rotinas_previas=[
+        {"id": "abc123", "pedido": "limpar downloads", "intervalo": "1h",
+         "hora": None, "criada": "2026-12-16T09:00:00+00:00"}])
+    core_d.submit("/schedule listar")
+    ok("listar mostra a rotina com id, intervalo e pedido",
+       any("abc123" in l and "1h" in l and "limpar downloads" in l
+           for l in sink_d.lines))
+
+    # 5) apagar tira so a rotina pedida (e derruba o timer dela)
+    _ag2c._save([
+        {"id": "fica1", "pedido": "continuar", "intervalo": "2h", "hora": None},
+        {"id": "sair1", "pedido": "apagar este", "intervalo": "5min", "hora": None},
+    ])
+    _instaladas.clear()
+    _derrubadas.clear()
+    core_e, sink_e = _core_agenda(["3", "[sair1] 5min - apagar este"])
+    core_e.submit("/schedule apagar")
+    ok("apagar remove SO a rotina escolhida; as outras seguem na agenda",
+       [r["id"] for r in _ag2c.listar()] == ["fica1"])
+    ok("apagar tambem derruba o timer do SO daquela rotina",
+       _derrubadas == ["sair1"])
+
+    # 6) escolha fora do menu nao inventa rotina
+    _ag2c._save([])
+    core_f, sink_f = _core_agenda(["1", "qualquer coisa", "99"])
+    core_f.submit("/schedule criar")
+    ok("intervalo fora da lista nunca entra na agenda", _ag2c.listar() == [])
+finally:
+    _ins2c.instalar = _orig_inst2c
+    _ins2c.derrubar = _orig_derr2c
+
+# 7) o comando esta na ajuda nos tres idiomas e no roteador de grupos
+ok("a ajuda anuncia /schedule nos tres idiomas",
+   all(any(linha[:3] == tri for _hdr, pares in _i18n316.HELP_SECTIONS
+           for linha in pares)
+       for tri in (("/schedule", "/schedule", "/agenda"),)))
+_ok_grup = (_RAIZ316 / "bgh" / "chat_core.py").read_text(encoding="utf-8")
+ok("schedule pertence a um grupo do roteador (mesma casa dos outros comandos)",
+   '"schedule"' in _ok_grup and "_GRUPOS64" in _ok_grup)
+
+# 8) gatilho do timer: roda sem tela e escreve o log (sem mexer no modelo real)
+import bgh.headless as _hd_gat
+from bgh.schedule import gatilho as _gt2c
+
+_orig_run = _hd_gat.run_once
+try:
+    _hd_gat.run_once = lambda cfg, pedido, **kw: "feito: " + pedido
+    _ag2c._save([{"id": "gatil", "pedido": "limpar downloads",
+                  "intervalo": "1h", "hora": None}])
+    _code_gat = _gt2c.main(["--agenda", str(_ag2c.AGENDA_PATH), "gatil"])
+    _log_gat = (_ag2c.AGENDA_PATH.parent / "log.txt")
+    ok("gatilho roda a rotina pelo modo sem tela e devolve 0", _code_gat == 0)
+    ok("o gatilho escreve o resultado no log da agenda (a pessoa confere depois)",
+       _log_gat.exists() and "limpar downloads" in _log_gat.read_text(encoding="utf-8"))
+    ok("rotina que nao existe na agenda nao roda nada (devolve 1)",
+       _gt2c.main(["--agenda", str(_ag2c.AGENDA_PATH), "nao_existe"]) == 1)
+    ok("agenda apagada ou ilegivel nunca roda nada (falha fechada)",
+       _gt2c.main(["--agenda", str(Path(os.environ["BGH_HOME"]) / "nope.json"),
+                   "gatil"]) == 1)
+finally:
+    _hd_gat.run_once = _orig_run
+
+# ---------- 0.2.72 (fase 3a): Telegram - configuracao e permissoes -----------
+from bgh.telegram import config as _tg_cfg
+from bgh.telegram import canal as _tg_can
+
+_cfg_tg = {"telegram_bot_token": "123456:AAF-muito-grande-para-a-tela",
+           "telegram_owner_chat_id": "111",
+           "telegram_chats": ["111", "222"],
+           "lang": "pt"}
+
+_def_tg = __import__("bgh.config", fromlist=["DEFAULTS"]).DEFAULTS
+ok("o config do TEO ja traz as chaves do Telegram vazias (nada obrigatorio)",
+   all(_def_tg.get(chave) in ("", []) for chave in
+       ("telegram_bot_token", "telegram_owner_chat_id", "telegram_chats")))
+
+ok("chat_id do DONO e sempre permitido (mesmo sem a lista)",
+   _tg_can.pode_mandar(_cfg_tg, "111"))
+ok("chat da lista fechada tambem pode mandar", _tg_can.pode_mandar(_cfg_tg, "222"))
+ok("chat FORA da lista fechada nunca pode (falha fechada)",
+   not _tg_can.pode_mandar(_cfg_tg, "999"))
+ok("sem dono cadastrado, NINGUEM pode mandar",
+   not _tg_can.pode_mandar({"telegram_bot_token": "x",
+                            "telegram_owner_chat_id": "",
+                            "telegram_chats": ["222"]}, "222"))
+ok("chat_id escrito com espaco ou @ no comeco bate do mesmo jeito",
+   _tg_can.pode_mandar(_cfg_tg, " 111 ") and _tg_can.pode_mandar(_cfg_tg, "@111"))
+
+ok("a chave do bot NUNCA aparece inteira na tela (sempre mascarada)",
+   "AAF-muito-grande" not in _tg_cfg.mascarar(_cfg_tg["telegram_bot_token"])
+   and len(_tg_cfg.mascarar(_cfg_tg["telegram_bot_token"])) < 20)
+ok("sem chave, a mascara diz que nao ha nada cadastrado (nao devolve vazio)",
+   _tg_cfg.mascarar("") != "")
+
+# o update real do Telegram: {update_id, message:{message_id, from, chat:{id}, text}}
+_update_real = {"update_id": 9001, "message": {
+    "message_id": 5, "date": 1700000000,
+    "from": {"id": 111, "is_bot": False, "first_name": "Nei"},
+    "chat": {"id": 111, "type": "private"},
+    "text": "liste os arquivos da minha pasta Downloads"}}
+ok("extrai o chat e o pedido LITERAL do update do Telegram",
+   _tg_can.ler_update(_update_real) == ("111",
+                                        "liste os arquivos da minha pasta Downloads"))
+ok("atualizacao sem texto (ex.: figurinha) nao vira pedido",
+   _tg_can.ler_update({"update_id": 2, "message": {"chat": {"id": 111}}}) is None)
+ok("atualizacao de canal/cargo (edited_message) e ignorada",
+   _tg_can.ler_update({"update_id": 3, "edited_message": {
+       "chat": {"id": 111}, "text": "oi"}}) is None)
+
+# aprovacao perigosa: o MESMO menu numerado da tela, dentro do chat
+_opcoes_tg, _codigos_tg = build_approval_options(True)
+ok("o menu de licenca no chat e o mesmo menu numerado da tela (4 opcoes)",
+   len(_opcoes_tg) == 4 and _codigos_tg == ["o", "s", "a", "d"])
+ok("numero 4 no chat = NEGAR (a pessoa tem que poder dizer nao em um toque)",
+   parse_approval_choice("4", _codigos_tg) == "d")
+ok("resposta que nao e numero NUNCA aprova (falha fechada)",
+   parse_approval_choice("sim, pode", _codigos_tg) == "d")
+ok("resposta vazia (a pessoa nao viu a mensagem) nega",
+   parse_approval_choice("", _codigos_tg) == "d")
+
+ok("resposta longa e cortada em partes que cabem no Telegram (4096)",
+   all(len(parte) <= 4096 for parte in _tg_can.partes_de(
+       "x" * 9000)) and len(_tg_can.partes_de("x" * 9000)) >= 3)
+ok("texto curto sai numa parte so, sem emendas",
+   _tg_can.partes_de("ola") == ["ola"])
+ok("sem texto (turno vazio) devolve um aviso curto, nunca lista vazia",
+   _tg_can.partes_de("") == [_i18n316.t("tg.sem_texto")])
+
+_antes_tg = dict(core_cfg)
+_depois_tg = _tg_cfg.configurar(_antes_tg, "TOKEN-NOVO", "111", ["111"])
+ok("configurar grava as tres chaves no config DEVOLVIDO",
+   _depois_tg["telegram_bot_token"] == "TOKEN-NOVO"
+   and _depois_tg["telegram_owner_chat_id"] == "111"
+   and _depois_tg["telegram_chats"] == ["111"])
+ok("configurar NAO altera o dicionario que a pessoa passou (nem o provedor dele)",
+   "telegram_bot_token" not in _antes_tg
+   and _antes_tg["model"] == "fake-model"
+   and _depois_tg["model"] == "fake-model")
+ok("o dono entra na lista de chats aceitos mesmo se a pessoa esquecer dele",
+   _tg_cfg.configurar(dict(core_cfg), "T", "111", ["222"])["telegram_chats"]
+   == ["111", "222"])
+ok("apagar tira as chaves do Telegram e mantem o provedor principal intacto",
+   (lambda depois: depois["telegram_bot_token"] == ""
+                   and depois["telegram_chats"] == []
+                   and depois["model"] == "fake-model")(
+       _tg_cfg.apagar(dict(core_cfg))))
+ok("listar diz se esta configurado, SEM escrever a chave na tela",
+   "TOKEN-NOVO" not in str(_tg_cfg.resumo(dict(
+       core_cfg, telegram_bot_token="TOKEN-NOVO",
+       telegram_owner_chat_id="111", telegram_chats=["111"]))))
+
+# ---------- 0.2.72 (fase 3b): bot.py - falar com o Telegram em HTTP puro -----
+import types as _tipos_tg3b
+
+from bgh.telegram import bot as _tg_bot
+from bgh.telegram import config as _tg_cfg3b
+
+_tg_original = dict(testar_conexao=_tg_bot.testar_conexao,
+                    chats_recentes=_tg_bot.chats_recentes,
+                    ler_updates=_tg_bot.ler_updates, enviar=_tg_bot.enviar)
+
+
+def _restaura_bot():
+    """Devolve o modulo bot ao estado original (referencia salva, nao relida)."""
+    for _nome_f, _fn in _tg_original.items():
+        setattr(_tg_bot, _nome_f, _fn)
+
+
+_cfg_bot = {"telegram_bot_token": "TOKEN-SECRETO-DE-40-CARACTERES-XXXXXXX",
+            "telegram_owner_chat_id": "111", "telegram_chats": ["111"],
+            "lang": "pt"}
+
+
+class _RespostaFake:
+    def __init__(self, dados, codigo=200):
+        self._dados = dados
+        self.status_code = codigo
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError("HTTP " + str(self.status_code))
+
+    def json(self):
+        return self._dados
+
+
+class _RequestsFake:
+    """Troca o requests do bot: o teste NAO sai para a internet."""
+
+    def __init__(self, respostas):
+        self.respostas = list(respostas)
+        self.gets: list[tuple] = []
+        self.posts: list[tuple] = []
+
+    def get(self, url, params=None, timeout=None):
+        self.gets.append((url, dict(params or {}), timeout))
+        return self.respostas.pop(0)
+
+    def post(self, url, data=None, timeout=None):
+        self.posts.append((url, dict(data or {}), timeout))
+        return self.respostas.pop(0)
+
+
+_orig_requests_tg = _tg_bot.requests
+try:
+    # 1) getUpdates: le os avisos e devolve so os updates
+    _rq1 = _RequestsFake([_RespostaFake({"ok": True, "result": [
+        {"update_id": 10, "message": {"chat": {"id": 111}, "text": "oi"}}]})])
+    _tg_bot.requests = _rq1
+    _lidos, _erro1 = _tg_bot.ler_updates(_cfg_bot)
+    ok("ler_updates devolve os updates e nenhum erro",
+       _erro1 == "" and len(_lidos) == 1)
+    _chamada1 = _rq1.gets[0]
+    ok("a chamada usa a API do Telegram com o metodo getUpdates",
+       "api.telegram.org" in _chamada1[0] and "getUpdates" in _chamada1[0])
+    ok("o LONG POLL fica aberto no servidor (timeout maior que 10s)",
+       _chamada1[2] and _chamada1[2] >= 15)
+    ok("o pedido ANTERIOR e descartado no servidor (offset = ultimo lido + 1)",
+       _chamada1[1].get("offset") is None or int(_chamada1[1]["offset"]) >= 1)
+
+    # 2) offset guardado: o mesmo update nunca roda duas vezes
+    _tg_bot.salvar_offset(10)
+    ok("o offset fica gravado em arquivo na pasta do TEO (sobrevive ao reabrir)",
+       _tg_bot.ler_offset() == 11)
+    _rq2 = _RequestsFake([_RespostaFake({"ok": True, "result": []})])
+    _tg_bot.requests = _rq2
+    _tg_bot.ler_updates(_cfg_bot)
+    ok("na segunda leitura o offset salvo e enviado (nada repete)",
+       _rq2.gets[0][1].get("offset") == 11)
+
+    # 3) erro de rede NUNCA derruba o gateway: devolve (lista vazia, aviso)
+    _rq3 = _RequestsFake([RuntimeError("conexao recusada")])
+    def _boom_get(url, params=None, timeout=None):
+        raise RuntimeError("conexao recusada")
+    _rq3.get = _boom_get
+    _tg_bot.requests = _rq3
+    _lidos3, _erro3 = _tg_bot.ler_updates(_cfg_bot)
+    ok("sem internet, ler_updates devolve vazio e um aviso curto (o turno nao cai)",
+       _lidos3 == [] and bool(_erro3))
+    ok("o aviso de erro NAO carrega a chave do bot (ele pode aparecer na tela)",
+       "TOKEN-SECRETO" not in _erro3 and "api.telegram.org" not in _erro3)
+
+    # 4) URL mascarada para log
+    ok("a URL para LOG nunca traz a chave inteira",
+       "TOKEN-SECRETO" not in _tg_bot.url_log(_cfg_bot))
+
+    # 5) enviar mensagem: POST com chat_id e texto; divide as partes
+    _rq4 = _RequestsFake([_RespostaFake({"ok": True, "result": {}}),
+                          _RespostaFake({"ok": True, "result": {}}),
+                          _RespostaFake({"ok": True, "result": {}}),
+                          _RespostaFake({"ok": True, "result": {}})])
+    _tg_bot.requests = _rq4
+    _env_ok, _env_msg = _tg_bot.enviar(_cfg_bot, "111", "x" * 9000)
+    ok("mensagem longa sai em MAIS DE UMA parte (o Telegram corta em 4096)",
+       _env_ok and len(_rq4.posts) >= 3)
+    ok("cada parte enviada cabe no limite do Telegram",
+       all(len(p["text"]) <= 4096 for _u, p, _t in _rq4.posts))
+    ok("o envio vai para sendMessage com o chat_id certo",
+       all("sendMessage" in u for u, _p, _t in _rq4.posts)
+       and all(p["chat_id"] == "111" for _u, p, _t in _rq4.posts))
+
+    # 6) teste de conexao (/telegram configurar): getMeu nome do bot
+    _rq5 = _RequestsFake([_RespostaFake({"ok": True, "result": {
+        "id": 777, "is_bot": True, "first_name": "meu_teo_bot",
+        "username": "meu_teo_bot"}})])
+    _tg_bot.requests = _rq5
+    _nome_bot, _err_bot = _tg_bot.testar_conexao(_cfg_bot)
+    ok("testar_conexao devolve o NOME do bot (a pessoa confere que e o dela)",
+       _nome_bot == "meu_teo_bot" and _err_bot == "")
+    _rq6 = _RequestsFake([_RespostaFake({"ok": False, "description":
+                                        "Not found"}, codigo=404)])
+    _tg_bot.requests = _rq6
+    _nome_bad, _err_bad = _tg_bot.testar_conexao({"telegram_bot_token": "ruim"})
+    ok("chave errada: devolve o motivo SEM derrubar e SEM expor a chave",
+       _nome_bad == "" and bool(_err_bad) and "ruim" not in _err_bad)
+
+    # 7) descobrir o chat_id do dono: /start no bot aparece na leitura
+    _rq7 = _RequestsFake([_RespostaFake({"ok": True, "result": [
+        {"update_id": 55, "message": {"chat": {"id": 111, "type": "private"},
+                                      "from": {"id": 111, "first_name": "Nei"},
+                                      "text": "/start"}}]})])
+    _tg_bot.requests = _rq7
+    _achados, _ = _tg_bot.ler_updates(_cfg_bot)
+    _quem = _tg_bot.chats_vistos(_achados)
+    ok("a leitura mostra QEM mandou (o passo que entrega o chat_id do dono)",
+       _quem and _quem[0]["chat_id"] == "111"
+       and _quem[0]["nome"] == "Nei")
+finally:
+    _tg_bot.requests = _orig_requests_tg
+
+# ---------- 0.2.72 (fase 3c): gateway.py - o turno do Telegram, decidido aqui --
+from bgh.telegram import gateway as _tg_gw
+
+_cfg_gw = {"telegram_bot_token": "TOKEN-GW", "telegram_owner_chat_id": "111",
+           "telegram_chats": ["111"], "lang": "pt"}
+
+
+def _up(cid, texto, uid=1):
+    return {"update_id": uid, "message": {"chat": {"id": cid}, "text": texto}}
+
+
+_d1 = _tg_gw.decidir(_cfg_gw, _up("111", "liste Downloads"))
+ok("pedido do DONO e aceito com o texto LITERAL (nada reescrito)",
+   _d1["acao"] == "roda" and _d1["pedido"] == "liste Downloads"
+   and _d1["chat_id"] == "111")
+_d2 = _tg_gw.decidir(_cfg_gw, _up("999", "apague tudo"))
+ok("pedido de chat FORA da lista e ignorado antes de qualquer execucao",
+   _d2["acao"] == "ignora" and not _d2.get("pedido"))
+_d3 = _tg_gw.decidir(_cfg_gw, _up("111", "   "))
+ok("mensagem sem texto nao vira pedido", _d3["acao"] == "ignora")
+ok("atualizacao que nao e mensagem (edicao, figurinha) e ignorada",
+   _tg_gw.decidir(_cfg_gw, {"update_id": 9,
+                            "edited_message": {"chat": {"id": 111},
+                                               "text": "oi"}})["acao"] == "ignora")
+ok("so o DONO recebe o menu de licenca (chat da lista que nao e dono nao aprova)",
+   _tg_gw.pode_aprovar(_cfg_gw, "111") and not _tg_gw.pode_aprovar(_cfg_gw, "222"))
+
+# ciclo com funcoes injetadas: o teste NAO usa internet nem modelo
+_lidos: list = []
+_enviadas: list = []
+_rodados: list = []
+
+
+def _ler_ok(cfg):
+    updates = [] if _lidos else [_up("111", "oi"), _up("999", "nao permitido")]
+    _lidos.append(1)
+    return updates, ""
+
+
+def _mandar(cfg, chat_id, texto):
+    _enviadas.append((chat_id, texto))
+    return True, "1 parte enviada"
+
+
+def _executar(cfg, chat_id, pedido, allow_ask=True):
+    _rodados.append((chat_id, pedido, allow_ask))
+    return "resposta para " + pedido
+
+
+_res_ciclo = _tg_gw.ciclo(_cfg_gw, ler=_ler_ok, enviar=_mandar, executar=_executar)
+ok("um ciclo roda SO o pedido permitido (o outro nem chega ao agente)",
+   len(_rodados) == 1 and _rodados[0][1] == "oi")
+ok("o ciclo manda a resposta no MESMO chat que perguntou",
+   _enviadas and _enviadas[0][0] == "111"
+   and _enviadas[0][1] == "resposta para oi")
+ok("o ciclo devolve um resumo legivel (quantos pedidos rodou)",
+   "1" in str(_res_ciclo))
+
+_rodados.clear()
+_enviadas.clear()
+_res_erro = _tg_gw.ciclo(_cfg_gw, ler=lambda cfg: ([], "conexao recusada"),
+                         enviar=_mandar, executar=_executar)
+ok("ciclo com falha de leitura nao lanca e nao roda nada",
+   _rodados == [] and bool(str(_res_erro).strip()))
+
+_rodados.clear()
+_enviadas.clear()
+
+
+def _executar_quebra(cfg, chat_id, pedido, allow_ask=True):
+    raise RuntimeError("modelo fora do ar")
+
+
+_res_quebra = _tg_gw.ciclo(_cfg_gw, ler=lambda cfg: ([_up("111", "oi")], ""),
+                           enviar=_mandar, executar=_executar_quebra)
+ok("turno que explode nao derruba o gateway: o erro volta como texto no chat",
+   _enviadas and "modelo fora do ar" in _enviadas[0][1])
+
+# aprovacao perigosa pelo chat: menu numerado na conversa do dono
+_pedidos_licenca: list = []
+
+
+def _mandar_licenca(cfg, chat_id, texto):
+    _pedidos_licenca.append((chat_id, texto))
+    return True, "ok"
+
+
+_ask_4 = _tg_gw.ask_do_chat(_cfg_gw, "111", enviar=_mandar_licenca,
+                            proxima_resposta=lambda: "4")
+ok("responder 4 no chat NEGA (nada perigoso roda)",
+   _ask_4("apagar arquivos", "rm ...", True) == "d")
+ok("o chat do dono recebeu o menu numerado com as 4 opcoes",
+   _pedidos_licenca and all(f"[{n}]" in _pedidos_licenca[0][1] for n in (1, 2, 3, 4)))
+_ask_1 = _tg_gw.ask_do_chat(_cfg_gw, "111", enviar=_mandar_licenca,
+                            proxima_resposta=lambda: "1")(
+    "rodar comando", "ls -la", True)
+ok("responder 1 no chat aprova desta vez (codigo 'o')", _ask_1 == "o")
+_ask_x = _tg_gw.ask_do_chat(_cfg_gw, "111", enviar=_mandar_licenca,
+                            proxima_resposta=lambda: "pode ficar a vontade")(
+    "rodar comando", "ls -la", True)
+ok("resposta que nao e numero NEGA (falha fechada, igual na tela)", _ask_x == "d")
+_ask_none = _tg_gw.ask_do_chat(_cfg_gw, "111", enviar=_mandar_licenca,
+                               proxima_resposta=lambda: None)(
+    "rodar comando", "ls -la", True)
+ok("a pessoa nao respondeu (sumiu do chat): NEGADO", _ask_none == "d")
+_ask_sem_dono = _tg_gw.ask_do_chat(dict(_cfg_gw, telegram_owner_chat_id=""), "222",
+                                   enviar=_mandar_licenca,
+                                   proxima_resposta=lambda: "1")(
+    "rodar comando", "ls -la", True)
+ok("sem dono cadastrado, NENHUMA licenca e aprovada", _ask_sem_dono == "d")
+
+from bgh.telegram import bot as _tg_bot3d
+_tg_cfg3d_orig_testar = _tg_bot3d.testar_conexao
+
+
+def _load_saved_config():
+    import json as _json_tg
+    from bgh.config import CONFIG_PATH as _p_tg
+    return _json_tg.loads(_p_tg.read_text(encoding="utf-8"))
+
+
+# ---------- 0.2.72 (fase 3d): /telegram na tela + servico ocioso do gateway ---
+from bgh.telegram import servico as _tg_srv
+
+_unit = _tg_srv._unit_conteudo()
+ok("o gateway vira um SERVICO residente (Restart=always), nao um timer",
+   "[Service]" in _unit and "Restart=always" in _unit
+   and "ExecStart=" in _unit and "bgh.telegram.gateway" in _unit)
+ok("o servico roda em modo ocioso (Type=simple) e nao abre janela",
+   "Type=simple" in _unit)
+ok("o servico para devagar (SIGTERM) para o long polling fechar direito",
+   "KillSignal=SIGTERM" in _unit or "TimeoutStopSec" in _unit)
+ok("o servico nao aparece na lista de unidades sem a pessoa pedir",
+   not (Path.home() / ".config" / "systemd" / "user" / "teo-telegram.service").exists())
+
+_cfg_telegram = dict(core_cfg)
+_cfg_telegram.update({"telegram_bot_token": "", "telegram_owner_chat_id": "",
+                      "telegram_chats": [], "lang": "pt"})
+
+
+class _SinkTg(_SinkAgenda):
+    pass
+
+
+_core_tg1 = ChatCore(_cfg_telegram, _SinkTg([]), llm=FakeLLM([
+    {"role": "assistant", "content": "NAO_DEVE_RODAR"}]))
+_act_tg1 = _core_tg1.submit("/telegram")
+ok("/telegram sem argumento mostra o menu em 3 opcoes (configurar, alterar, apagar)",
+   _act_tg1 == "continue" and len(_core_tg1.sink.pedidos_menu) >= 1
+   and len(_core_tg1.sink.pedidos_menu[0]) == 3
+   and any("configurar" in l.lower() for l in _core_tg1.sink.lines))
+ok("/telegram NAO cai no turno do modelo",
+   all("NAO_DEVE_RODAR" not in str(m.get("content", ""))
+       for m in getattr(_core_tg1.agent.llm, "recebidos", []) or []))
+
+# configurar guiado: chave -> testar conexao -> chat_id do dono -> instalar servico
+_instalados_tg: list[str] = []
+_orig_serv_tg = _tg_srv.instalar
+try:
+    def _fake_instalar_tg():
+        _instalados_tg.append("gateway")
+        return True, "servico ativo"          # o MESMO formato do codigo real
+    _tg_srv.instalar = _fake_instalar_tg
+
+    _core_tg2 = ChatCore(dict(_cfg_telegram), _SinkTg(
+        ["1", "TOKEN-GUIADO", " ", "111"]), llm=FakeLLM([]))
+    _orig_teste = __import__("bgh.telegram.bot", fromlist=["testar_conexao"])
+    _orig_leit2 = __import__("bgh.telegram.bot", fromlist=["chats_recentes"])
+    _orig_teste.testar_conexao = lambda cfg: ("meu_teo_bot", "")
+    _orig_leit2.chats_recentes = lambda cfg: ([], "")   # bot novo: ninguem falou ainda
+    try:
+        _core_tg2.submit("/telegram configurar")
+    finally:
+        _orig_teste.testar_conexao = _tg_cfg3d_orig_testar
+        _orig_leit2.chats_recentes = _tg_original["chats_recentes"]
+    _restaura_bot()
+    _cfg_salvo_tg2 = _load_saved_config()
+    ok("configurar grava a chave e o chat do dono no config salvo",
+       _cfg_salvo_tg2.get("telegram_bot_token") == "TOKEN-GUIADO"
+       and _cfg_salvo_tg2.get("telegram_owner_chat_id") == "111")
+    ok("configurar reconhece o bot pelo NOME (a pessoa confere que e o dela)",
+       any("meu_teo_bot" in l for l in _core_tg2.sink.lines))
+    ok("configurar deixa a pessoa escolher se o gateway liga sozinho",
+       len(_core_tg2.sink.pedidos_menu) >= 2)
+finally:
+    _tg_srv.instalar = _orig_serv_tg
+
+# chave ruim: nada e gravado como se estivesse certo
+_cfg_tg3 = dict(_cfg_telegram)
+_core_tg3 = ChatCore(_cfg_tg3, _SinkTg(["1", "TOKEN-RUIM"]),
+                     llm=FakeLLM([]))
+_orig_teste3 = __import__("bgh.telegram.bot", fromlist=["testar_conexao"])
+_orig_teste3.testar_conexao = lambda cfg: ("", "chave recusada")
+try:
+    _core_tg3.submit("/telegram configurar")
+finally:
+    _orig_teste3.testar_conexao = _tg_cfg3d_orig_testar
+ok("conexao que falha AVISA e nao diz que ficou pronto",
+   any("chave recusada" in l for l in _core_tg3.sink.lines)
+   and not any("pronto" in l.lower() or "ativo" in l.lower()
+               for l in _core_tg3.sink.lines))
+
+# apagar: tira as chaves e derruba o servico
+_derrubado_tg: list[str] = []
+_orig_derr_tg = _tg_srv.derrubar
+try:
+    _tg_srv.derrubar = lambda: (_derrubado_tg.append("gateway"),
+                                (True, "servico removido"))[1]
+    _core_tg4 = ChatCore(dict(_cfg_telegram, telegram_bot_token="X",
+                              telegram_owner_chat_id="111",
+                              telegram_chats=["111"]),
+                        _SinkTg(["3"]), llm=FakeLLM([]))
+    _core_tg4.submit("/telegram")
+    _cfg_salvo_tg4 = _load_saved_config()
+    ok("apagar desliga o Telegram e derruba o servico do gateway",
+       _cfg_salvo_tg4.get("telegram_bot_token") == ""
+       and _derrubado_tg == ["gateway"])
+finally:
+    _tg_srv.derrubar = _orig_derr_tg
+
+ok("a ajuda anuncia /telegram nos tres idiomas",
+   all(any(linha[:3] == tri for _hdr, pares in _i18n316.HELP_SECTIONS
+           for linha in pares)
+       for tri in (("/telegram", "/telegram", "/telegram"),)))
+# ---------- 0.2.72 (fase 3e): licenca aberta - a resposta nao vira pedido ------
+_d_pend = _tg_gw.decidir(_cfg_gw, _up("111", "4"),
+                          pendencia={"chat_id": "111", "label": "apagar arquivos"})
+ok("com licenca aberta, o '4' do dono e tratado como RESPOSTA (nao como pedido)",
+   _d_pend["acao"] == "resposta")
+_d_outra = _tg_gw.decidir(_cfg_gw, _up("999", "4"),
+                          pendencia={"chat_id": "111", "label": "x"})
+ok("a resposta de outrem (chat fora da lista) continua ignorada",
+   _d_outra["acao"] == "ignora")
+_d_novo = _tg_gw.decidir(_cfg_gw, _up("111", "liste Downloads"), pendencia=None)
+ok("sem licenca aberta, o pedido do dono segue normal", _d_novo["acao"] == "roda")
+
+_tg_gw.abrir_licenca("111", "apagar arquivos")
+ok("abrir a licenca deixa uma pendencia visivel para o ciclo seguinte",
+   (_tg_gw.licenca_aberta() or {}).get("chat_id") == "111")
+_tg_gw.fechar_licenca()
+ok("fechar a licenca some com a pendencia (nada fica aberto para sempre)",
+   _tg_gw.licenca_aberta() is None)
+
+import json as _json_pend3e
+_pend_arq = Path(__import__("bgh.config", fromlist=["BGH_HOME"]).BGH_HOME /
+                 "telegram" / "licenca_aberta.json")
+_pend_arq.parent.mkdir(parents=True, exist_ok=True)
+_pend_arq.write_text(_json_pend3e.dumps(
+    {"chat_id": "111", "label": "apagar",
+     "aberta_em": "2000-01-01T00:00:00+00:00"}), encoding="utf-8")
+ok("licenca ANTIGA (passado o prazo) expira e e tratada como NEGADA",
+   _tg_gw.licenca_aberta() is None and not _pend_arq.exists())
+
+_rodados_3e: list = []
+_enviados_3e: list = []
+# a licenca foi aberta no turno anterior (o menu foi enviado); a pessoa respondeu 4
+_tg_gw.abrir_licenca("111", "apagar arquivos")
+_tg_gw.registrar_resposta("111", "4")
+_res_3e = _tg_gw.ciclo(_cfg_gw, ler=lambda cfg: ([_up("111", "4")], ""),
+                       enviar=lambda cfg, cid, txt: _enviados_3e.append((cid, txt)) or (True, "ok"),
+                       executar=lambda cfg, cid, ped: _rodados_3e.append(ped) or "x")
+ok("a mensagem de resposta NAO roda como pedido novo (nada vai ao agente)",
+   _rodados_3e == [])
+ok("a resposta guardada fica disponivel para o ask do proximo turno",
+   _tg_gw._fila_de_respostas() == ["4"])
+_tg_gw._limpar_respostas()
+ok("limpar as respostas fecha o ciclo (nada acumula entre turnos)",
+   _tg_gw._fila_de_respostas() == [])
+
+ok("o gateway roda RESIDENTE (sem argumento ele nao sai: --uma-vez e a saida)",
+   "--uma-vez" in inspect.getsource(_tg_gw.rodar_gatilho)
+   and "while True" in inspect.getsource(_tg_gw.rodar_gatilho))
+ok("entre ciclos o gateway descansa (long poll ja segura a conexao no servidor)",
+   "time.sleep" in inspect.getsource(_tg_gw.rodar_gatilho))
+
+# ---------- 0.2.72 (fase 3f): o aviso de erro NUNCA carrega a chave -----------
+_TOKEN_PROVA = "77123456:AAF-CADEIADE-PARACABARNA-TALA0-ABCDEF"
+_CFG_VAZAMENTO = {"telegram_bot_token": _TOKEN_PROVA,
+                  "telegram_owner_chat_id": "111", "telegram_chats": ["111"]}
+
+
+def _boom_url(url, params=None, timeout=None):
+    # imita o requests real: a excecao traz a URL COMPLETA, com a chave dentro
+    raise RuntimeError("HTTPSConnectionPool(host='api.telegram.org', port=443): "
+                       "Max retries exceeded with url: /bot" + _TOKEN_PROVA +
+                       "/getUpdates (Caused by NewConnectionError) "
+                       "Failed to establish a new connection")
+
+
+_rq_vaz = _RequestsFake([])
+_rq_vaz.get = _boom_url
+_orig_requests_vaz = _tg_bot.requests
+try:
+    _tg_bot.requests = _rq_vaz
+    _lidos_vaz, _aviso_vaz = _tg_bot.ler_updates(_CFG_VAZAMENTO)
+    ok("ler_updates devolve vazio e um aviso curto quando a rede explode",
+       _lidos_vaz == [] and bool(_aviso_vaz))
+    ok("o aviso de erro NAO contem a chave do bot (ele pode aparecer na tela/log)",
+       _TOKEN_PROVA not in _aviso_vaz)
+    ok("o aviso de erro tambem nao contem o trecho '/bot' da URL",
+       "/bot" not in _aviso_vaz and "api.telegram.org" not in _aviso_vaz)
+    nome_vaz, erro_vaz = _tg_bot.testar_conexao(_CFG_VAZAMENTO)
+    ok("testar_conexao que falha tambem nao expoe a chave",
+       nome_vaz == "" and bool(erro_vaz) and _TOKEN_PROVA not in erro_vaz)
+finally:
+    _tg_bot.requests = _orig_requests_vaz
+
+# ---------- 0.2.72 (fase 3f): o servico existe nos DOIS modos de instalacao ---
+_fonte_i18n = Path("bgh/i18n.py").read_text(encoding="utf-8")
+import sys as _sys_srv
+
+_ok_srv = _tg_srv._unit_conteudo()
+ok("instalado por pip: o systemd chama o MODULO pelo python do TEO",
+   "ExecStart=" in _ok_srv and "-m bgh.telegram.gateway" in _ok_srv
+   and '"' not in _ok_srv.splitlines()[5])
+
+_orig_frozen = getattr(_sys_srv, "frozen", None)
+_sys_srv.frozen = True
+_sys_srv_exec_antigo = _sys_srv.executable
+try:
+    _unit_bin = _tg_srv._unit_conteudo()
+    ok("binario unico: o servico chama o PROPRIO TEO (nao um python que nao existe)",
+       "telegram" in _unit_bin and "-m bgh.telegram.gateway" not in _unit_bin)
+    ok("binario unico: a linha do systemd nao tem aspa (systemd nao roda por shell)",
+       '"' not in _unit_bin)
+    ok("binario unico: o Agendador do Windows recebe a aspa (ele passa por cmd)",
+       _tg_srv._linha_schtasks().startswith('"') and '" telegram' in _tg_srv._linha_schtasks())
+    ok("binario unico: o launchd recebe o caminho do TEO e o subcomando separados",
+       _tg_srv._linha_launchd() == [_sys_srv_exec_antigo, "telegram"])
+finally:
+    if _orig_frozen is None:
+        del _sys_srv.frozen
+    else:
+        _sys_srv.frozen = _orig_frozen
+
+_cli_telegram = __import__("bgh.cli", fromlist=["main"])
+_fonte_cli = Path("bgh/cli.py").read_text(encoding="utf-8")
+_parser_tg = _cli_telegram.build_parser()   # o MESMO parser que a CLI real usa
+ok("bgh telegram aparece em cli.py como subcomando de verdade",
+   'add_parser("telegram"' in _fonte_cli)
+ok("a CLI tambem sabe parar o gateway (parar, nao so ligar)",
+   "--parar" in _fonte_cli)
+ok("a CLI REAL aceita 'bgh telegram --status' e aponta para a funcao telegram",
+   getattr(_parser_tg.parse_args(["telegram", "--status"]), "func", None)
+   is _cli_telegram.telegram)
+ok("a CLI REAL aceita 'bgh telegram --parar'",
+   getattr(_parser_tg.parse_args(["telegram", "--parar"]), "parar", False) is True)
+ok("o texto do --help do subcomando vem do i18n nos 3 idiomas",
+   all(k in _fonte_i18n for k in ('"cli.help.telegram"', '"cli.telegram.parar"',
+                                  '"cli.telegram.status"')))
+
+# ---------- 0.2.72 (fase 3g): erro da API vira frase que a pessoa entende -----
+class _RespostaHTTPFake(_RespostaFake):
+    """imita raise_for_status do requests: lanca para codigo 4xx/5xx."""
+    def __init__(self, corpo, codigo):
+        super().__init__(corpo)
+        self.status_code = codigo
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(str(self.status_code) + " Client Error: Not Found "
+                               "for url: https://api.telegram.org/bot" + _TOKEN_PROVA
+                               + "/getMe")
+
+
+_TOKEN_PROVA = "77123456:AAF-CADEIADE-PARACABARNA-TALA0-ABCDEF"
+_CFG_HTTPTG = {"telegram_bot_token": _TOKEN_PROVA,
+               "telegram_owner_chat_id": "111", "telegram_chats": ["111"]}
+
+for _cod_http in (400, 401, 404):
+    _rq_http = _RequestsFake([_RespostaHTTPFake({"ok": True, "result": {}}, _cod_http)])
+    _orig_http = _tg_bot.requests
+    try:
+        _tg_bot.requests = _rq_http
+        _nome_http, _aviso_http = _tg_bot.testar_conexao(_CFG_HTTPTG)
+        ok("chave ruim (HTTP %d) devolve frase em portugues, nao jargao" % _cod_http,
+           _nome_http == "" and "Client Error" not in _aviso_http
+           and _TOKEN_PROVA not in _aviso_http)
+        ok("HTTP %d diz que a CHAVE do bot e o problema" % _cod_http,
+           "chave" in _aviso_http)
+    finally:
+        _tg_bot.requests = _orig_http
+
+_rq_http5 = _RequestsFake([_RespostaHTTPFake({"ok": True, "result": {}}, 502)])
+_orig_http5 = _tg_bot.requests
+try:
+    _tg_bot.requests = _rq_http5
+    _nome_h5, _aviso_h5 = _tg_bot.testar_conexao(_CFG_HTTPTG)
+    ok("servidor do Telegram ocupado (HTTP 502) NAO culpa a chave da pessoa",
+       _nome_h5 == "" and "chave" not in _aviso_h5 and "Client Error" not in _aviso_h5)
+finally:
+    _tg_bot.requests = _orig_http5
+
+# ---------- 0.2.72 (fase 3h): descobrir o chat_id sem a pessoa saber o numero --
+_cfg_quem = {"telegram_bot_token": _TOKEN_PROVA,
+             "telegram_owner_chat_id": "", "telegram_chats": []}
+_rq_quem = _RequestsFake([_RespostaFake({"ok": True, "result": [
+    {"update_id": 501, "message": {"chat": {"id": 777, "title": "Nei"},
+                                   "from": {"first_name": "Neilson"}}}]})])
+_orig_quem = _tg_bot.requests
+try:
+    _tg_bot.requests = _rq_quem
+    _vistos_q, _erro_q = _tg_bot.chats_recentes(_cfg_quem)
+    ok("chats_recentes devolve quem falou com o bot (chat_id + nome)",
+       _erro_q == "" and len(_vistos_q) == 1
+       and _vistos_q[0]["chat_id"] == "777" and "Nei" in _vistos_q[0]["nome"])
+    ok("a leitura para DESCOBRIR o chat NAO fica presa em long poll (timeout curto)",
+       bool(_rq_quem.gets) and _rq_quem.gets[0][1].get("timeout", 99) <= 3)
+finally:
+    _tg_bot.requests = _orig_quem
+
+_parser_tg2 = _cli_telegram.build_parser()
+ok("a CLI aceita 'bgh telegram --quem' (listar os chats que falaram com o bot)",
+   getattr(_parser_tg2.parse_args(["telegram", "--quem"]), "quem", False) is True)
+ok("--quem passa pela mesma funcao da CLI (nada de caminho paralelo)",
+   hasattr(_cli_telegram, "telegram"))
+
+# ---------- 0.2.72 (fase 3h): 'python -m bgh' devolve o codigo de saida certo --
+_fonte_main_tg = Path("bgh/__main__.py").read_text(encoding="utf-8")
+ok("python -m bgh repassa o codigo (senao o servico do SO acha que falhou e nao liga)",
+   "SystemExit(main())" in _fonte_main_tg)
+ok("o ponto de entrada instalado pelo pip tambem devolve o codigo",
+   'bgh = "bgh.cli:main"' in Path("pyproject.toml").read_text(encoding="utf-8"))
+
+# ---------- 0.2.72 (fase 3h): o chat do dono e DESCOBERTO, nao digitado -------
+class _SinkTg5(_SinkTg):
+    """Registra o que foi PERGUNTADO e o que a pessoa PRECISOU digitar."""
+
+    def __init__(self, respostas):
+        super().__init__(respostas)
+        self.digitadas: list[str] = []
+
+    def ask_line(self, prompt, default="", secret=False):
+        self.perguntas.append(prompt)
+        resposta = self.respostas.pop(0) if self.respostas else default
+        self.digitadas.append(str(resposta))
+        # guarda a PERGUNTA INTEIRA (nao truncada): o teste confere a ordem dos
+        # passos, e o "/start" pode cair depois do 40o caractere da frase.
+        self.lines.append("? " + str(prompt) + " -> " + str(resposta))
+        return resposta
+
+
+_no_instalar_tg5 = _tg_srv.instalar
+_tg_srv.instalar = lambda: (True, "servico ativo (FINGIDO - nada criado)")
+_core_tg5 = ChatCore(dict(_cfg_telegram), _SinkTg5(["1", "TOKEN-GUIADO"]),
+                     llm=FakeLLM([]))
+_orig_teste5 = __import__("bgh.telegram.bot", fromlist=["testar_conexao"])
+_orig_chats5 = __import__("bgh.telegram.bot", fromlist=["chats_recentes"])
+_orig_teste5.testar_conexao = lambda cfg: ("meu_teo_bot", "")
+_orig_chats5.chats_recentes = lambda cfg: ([{"chat_id": "555", "nome": "Nei"}], "")
+try:
+    _core_tg5.submit("/telegram configurar")
+finally:
+    _orig_teste5.testar_conexao = _tg_cfg3d_orig_testar
+    _orig_chats5.chats_recentes = _tg_original["chats_recentes"]
+    _restaura_bot()
+    _tg_srv.instalar = _no_instalar_tg5
+_cfg_salvo_tg5 = _load_saved_config()
+ok("nao preciso saber meu numero: o TEO le quem falou com o bot e usa esse chat",
+   _cfg_salvo_tg5.get("telegram_owner_chat_id") == "555")
+ok("a tela manda abrir o bot e mandar /start ANTES de ler os chats",
+   any("/start" in p for p in _core_tg5.sink.perguntas)
+   and any("encontrei" in l.lower() for l in _core_tg5.sink.lines))
+ok("o passo do /start vem antes da frase 'encontrei quem falou'",
+   any("/start" in p for p in _core_tg5.sink.perguntas)
+   and min(i for i, l in enumerate(_core_tg5.sink.lines) if "/start" in l)
+   < min(i for i, l in enumerate(_core_tg5.sink.lines) if "encontrei" in l.lower()))
+ok("descoberto o chat, a pessoa digitou SO a chave (o resto foi ENTER)",
+   _core_tg5.sink.digitadas == ["TOKEN-GUIADO"]
+   or all(d.strip() in ("", "TOKEN-GUIADO") for d in _core_tg5.sink.digitadas))
+ok("nenhuma pergunta desta tela pede NUMERO de chat ao dono",
+   not any(("numero" in p.lower() or "number" in p.lower())
+           for p in _core_tg5.sink.perguntas))
+
+# sem /start ainda (leituras vazias): o aviso explica e AI sim pedimos o numero
+_no_instalar_tg6 = _tg_srv.instalar
+_tg_srv.instalar = lambda: (True, "servico ativo (FINGIDO - nada criado)")
+_core_tg6 = ChatCore(dict(_cfg_telegram),
+                     _SinkTg5(["1", "TOKEN-GUIADO", " ", "999"]),
+                     llm=FakeLLM([]))
+_orig_teste6 = __import__("bgh.telegram.bot", fromlist=["testar_conexao"])
+_orig_chats6 = __import__("bgh.telegram.bot", fromlist=["chats_recentes"])
+_orig_teste6.testar_conexao = lambda cfg: ("meu_teo_bot", "")   # conexao ok, so sem conversas
+_orig_chats6.chats_recentes = lambda cfg: ([], "")
+try:
+    _core_tg6.submit("/telegram configurar")
+finally:
+    _orig_chats6.chats_recentes = _tg_original["chats_recentes"]
+    _orig_teste6.testar_conexao = _tg_original["testar_conexao"]
+    _restaura_bot()
+    _tg_srv.instalar = _no_instalar_tg6
+ok("bot novo (ninguem falou): o TEO explica ANTES de pedir o numero",
+   any("nao encontrei" in l.lower() for l in _core_tg6.sink.lines)
+   and "/start" in " ".join(_core_tg6.sink.lines)
+   and _load_saved_config().get("telegram_owner_chat_id") == "999")
+
+_core_tg6b = ChatCore(dict(_cfg_telegram),
+                      _SinkTg5(["1", "TOKEN-GUIADO", " ", "998"]), llm=FakeLLM([]))
+_orig_teste6b = __import__("bgh.telegram.bot", fromlist=["testar_conexao"])
+_orig_chats6b = __import__("bgh.telegram.bot", fromlist=["chats_recentes"])
+_orig_teste6b.testar_conexao = lambda cfg: ("meu_teo_bot", "")
+_orig_chats6b.chats_recentes = lambda cfg: ([], "rede caiu ao ler o bot")
+try:
+    _core_tg6b.submit("/telegram configurar")
+finally:
+    _orig_chats6b.chats_recentes = _tg_original["chats_recentes"]
+    _orig_teste6b.testar_conexao = _tg_original["testar_conexao"]
+    _restaura_bot()
+ok("leitura que deu ERRO diz o motivo (e nao finge que o bot esta novo)",
+   any("rede caiu ao ler o bot" in l for l in _core_tg6b.sink.lines)
+   and "nao encontrei ninguem" not in " ".join(_core_tg6b.sink.lines))
+
+# mais de um chat: a pessoa ESCOLHE qual e o dela (menu numerado, nao digitacao)
+_no_instalar_tg7 = _tg_srv.instalar
+_tg_srv.instalar = lambda: (True, "servico ativo (FINGIDO - nada criado)")
+_core_tg7 = ChatCore(dict(_cfg_telegram), _SinkTg5(["1", "TOKEN-GUIADO"]),
+                     llm=FakeLLM([]))
+_orig_teste7 = __import__("bgh.telegram.bot", fromlist=["testar_conexao"])
+_orig_chats7 = __import__("bgh.telegram.bot", fromlist=["chats_recentes"])
+_orig_teste7.testar_conexao = lambda cfg: ("meu_teo_bot", "")   # conexao ok, 2 conversas
+_orig_chats7.chats_recentes = lambda cfg: (
+    [{"chat_id": "555", "nome": "Nei"}, {"chat_id": "888", "nome": "Outra"}], "")
+try:
+    _core_tg7.submit("/telegram configurar")
+finally:
+    _orig_chats7.chats_recentes = _tg_original["chats_recentes"]
+    _orig_teste7.testar_conexao = _tg_cfg3d_orig_testar
+    _restaura_bot()
+    _tg_srv.instalar = _no_instalar_tg7
+ok("mais de um chat falou com o bot: aparece menu para escolher o seu",
+   len(_core_tg7.sink.pedidos_menu) >= 2
+   and _load_saved_config().get("telegram_owner_chat_id") in ("555", "888"))
+ok("no config vai SO o NUMERO do chat (o nome aparece na tela, nunca no id)",
+   str(_load_saved_config().get("telegram_owner_chat_id")).isdigit()
+   and all(c.isdigit() for c in _load_saved_config().get("telegram_chats")[0]))
+
+# ---------- 0.2.72 (emenda): o PROGRESSO volta ao canal que pediu ------------
+# A pessoa pediu: "devolve a mensagem para o canal que solicitou". A resposta ja
+# voltava; o que faltava era o aviso de trabalho (qual ferramenta esta rodando)
+# no modo sem tela. O fake abaixo conta quantas vezes o gateway pediu progresso.
+_enviados_pgr: list[tuple] = []
+_colhido_pgr: dict = {}
+
+
+def _enviar_pgr(c, chat_id, texto):
+    _enviados_pgr.append((chat_id, str(texto)))
+    return (True, "ok")
+
+
+def _run_once_falso(cfg, pedido, llm=None, ask=None, on_event=None):
+    # Prova a ligacao: o gateway passou um callback de progresso real.
+    _colhido_pgr["on_event"] = on_event
+    if callable(on_event):
+        for nome in ("run_command", "web_search", "read_file", "memory", "perfil"):
+            on_event(nome, "{}")
+    return "dolar a 5,40"
+
+
+_cfg_pgr = {"telegram_bot_token": _TOKEN_PROVA, "telegram_owner_chat_id": "111",
+            "telegram_chats": ["111"], "lang": "pt"}
+_orig_run_pgr = __import__("bgh.headless", fromlist=["run_once"]).run_once
+_orig_exec_pgr = _tg_gw.bot_mod.enviar
+try:
+    __import__("bgh.headless", fromlist=["run_once"]).run_once = _run_once_falso
+    _tg_gw.bot_mod.enviar = _enviar_pgr
+    _res_pgr = _tg_gw._executar_padrao(_cfg_pgr, "111", "quanto esta o dolar")
+finally:
+    __import__("bgh.headless", fromlist=["run_once"]).run_once = _orig_run_pgr
+    _tg_gw.bot_mod.enviar = _orig_exec_pgr
+ok("o gateway do Telegram passa um callback de progresso ao agente (antes: nenhum)",
+   callable(_colhido_pgr.get("on_event")))
+ok("o pedido do Telegram manda o AVISO DE TRABALHO para o MESMO chat que pediu",
+   any("trabalhando nisso" in txt for cid, txt in _enviados_pgr)
+   and all(cid == "111" for cid, _ in _enviados_pgr))
+ok("a RESPOSTA final continua saindo pelo chat de origem (nada vai para a tela)",
+   "dolar a 5,40" in _res_pgr)
+ok("o aviso de trabalho tem TETO (um pedido nao vira dezenas de mensagens no telefone)",
+   sum(1 for _cid, txt in _enviados_pgr if "trabalhando nisso" in txt)
+   <= _tg_gw._MAX_PROGRESSO and _tg_gw._MAX_PROGRESSO <= 5)
+
+# ---------- 0.2.72 (emenda): dois leitores do mesmo bot (HTTP 409) -----------
+_cfg_409 = {"telegram_bot_token": _TOKEN_PROVA, "telegram_owner_chat_id": "111",
+            "telegram_chats": ["111"], "lang": "pt"}
+ok("HTTP 409 diz que ha DOIS lendo o mesmo bot (nao culpa a internet da pessoa)",
+   _tg_bot._motivo_curto(
+       "409 Client Error: Conflict for url https://api.telegram.org/bot"
+       "TOKEN-PROVA/getUpdates", _TOKEN_PROVA)
+   == __import__("bgh.i18n", fromlist=["t"]).t("tg.conflito_leitor"))
+ok("a frase do 409 NAO fala de chave e NAO fala de rede",
+   "chave" not in __import__("bgh.i18n", fromlist=["t"]).t("tg.conflito_leitor")
+   and "internet" not in __import__("bgh.i18n", fromlist=["t"]).t("tg.conflito_leitor"))
+ok("409 continua sem vazar a chave na frase",
+   _TOKEN_PROVA not in _tg_bot._motivo_curto(
+       "409 Conflict getUpdates", _TOKEN_PROVA))
+ok("a frase do conflito existe nos TRES idiomas",
+   all(s.strip() for s in __import__("bgh.i18n", fromlist=["TEXTS"]).TEXTS[
+       "tg.conflito_leitor"]))
+
+# ---------- 0.2.72 (fase 3h): a suite NUNCA cria servico na maquina da pessoa --
+ok("a suite declara que e teste antes de importar qualquer instalador",
+   os.environ.get("BGH_TESTE") == "1")
+ok("instalar o gateway recusa sozinho quando e execucao de teste",
+   _tg_srv.instalar()[0] is False and "teste" in _tg_srv.instalar()[1])
+ok("derrubar o gateway tambem recusa em teste (nao apaga nada do SO)",
+   _tg_srv.derrubar()[0] is False)
+ok("o timer do /schedule recusa instalar em teste",
+   __import__("bgh.schedule.instalar", fromlist=["x"]).instalar_linux(
+       {"id": "zz", "intervalo": "1h", "hora": "04:30"})[0] is False)
+ok("nenhuma unidade teo-* nasceu no systemd desta maquina por causa do teste",
+   not any(p.name.startswith("teo-")
+           for p in (Path.home() / ".config" / "systemd" / "user").glob("*"))
+   if (Path.home() / ".config" / "systemd" / "user").exists() else True)
+ok("o unit do systemd diz de onde importar o pacote (WorkingDirectory)",
+   "WorkingDirectory=" in _tg_srv._unit_conteudo())
+ok("o timer do /schedule tambem diz de onde importar o pacote",
+   "WorkingDirectory=" in __import__("bgh.schedule.instalar", fromlist=["x"])
+   ._unit_service({"id": "zz", "intervalo": "1h", "hora": "04:30"}))
 
 # ---------- versao e changelog andam juntos (evita bump sem nota) -----------
 from bgh import __version__ as _ver316e

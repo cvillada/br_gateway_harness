@@ -1,3 +1,81 @@
+## 0.2.72
+
+Tres canais, um core. O TEO deixa de existir so na tela: ganha modo sem tela,
+agenda de rotinas e o canal do telefone (Telegram), todos plugados no MESMO
+Agent, Gate e ferramentas - nada de fork de nucleo.
+
+Modo sem tela (bgh/headless.py, 53 linhas): run_once(cfg, pedido, llm, ask,
+on_event) roda UM turno pelo Agent inteiro sem abrir janela nenhuma. Sem canal
+de aprovacao, perigoso e RECUSADO (ask_recusa devolve 'd': falha fechada). A
+conversa aberta na tela NAO e apagada: session.json e guardado, limpo para a
+conversa temporaria e restaurado no fim (o turno do agendador/Telegram nao
+contamina o /nova da pessoa).
+
+Agenda (/schedule, pacote bgh/schedule/, 417 linhas): agenda.py guarda rotinas
+com intervalo escolhido de uma lista fechada (1min, 5min, 30min, 1h, 2h, 5h, 6h,
+8h, 12h, 1x/dia) ou hora marcada (HH:MM conferido por _HORA_RX); instalar.py
+escreve o agendador do sistema (systemd user timer no Linux, Agendador de
+Tarefas no Windows, launchd no macOS); gatilho.py e o entrada bgh-headless que
+o timer chama. Os units Linux gravam WorkingDirectory: sem ele o systemd acorda
+em ~ e o turno morre em ModuleNotFoundError: No module named 'bgh' (medido).
+
+Telegram (pacote bgh/telegram/, 1075 linhas): bot.py fala com a API em HTTP puro
+(long polling 25 s, sem biblioteca de terceiros); gateway.py e o ciclo residente
+(ler > decidir > rodar > responder) ocioso entre ciclos porque o proprio
+Telegram segura a conexao; config.py guarda as tres chaves no MESMO config.json
+com permissao 600 e mascara na tela (a chave nunca sai inteira); servico.py
+mantem o gateway vivo no SO, inclusive no BINARIO UNICO, onde nao existe python
+nem 'python -m bgh...' (congelado() troca o comando por '<exe> telegram');
+canal.py desenha na conversa o MESMO menu numerado de licenca da tela (1 desta
+vez, 2 nesta conversa, 3 sempre, 4 nao) e devolve a escolha ao gate.
+Seguranca medida: so o dono e os chats da lista fechada mandam (sem dono
+cadastrado, o bot fica mudo); mensagem que nao e texto (figurinha, foto,
+enquete) nunca vira pedido; a resposta do menu NAO roda como pedido novo.
+Erro traduzido para a pessoa: 400/401/403/404 viram "a chave nao vale", 5xx
+viram "o servidor do Telegram esta ocupado" (sem citar a chave da pessoa),
+jargao de biblioteca (connectionpool, NewConnectionError, getUpdates, port=443)
+nunca aparece na tela, e HTTP 409 ganhou frase propria ("mais de uma janela
+esta lendo este bot ao mesmo tempo") em vez de virar falsa "falha de rede".
+_motivo_curto() apaga URL, host e bot<chave> de qualquer log antes de escrever.
+Chats_recentes() descobre o chat do dono pela mensagem /start: a pessoa nao
+precisa saber nem digitar o numero do proprio chat.
+
+Roteamento por canal (pedido da pessoa: "devolver a mensagem para o canal que
+solicitou"): a resposta final ja saia no chat de origem; faltava o progresso.
+No modo sem tela o callback on_event nao ia para lugar nenhum - agora o aviso
+"trabalhando nisso: <ferramenta>" volta ao MESMO chat que pediu, com teto de 3
+avisos por pedido (_MAX_PROGRESSO), senao um pedido com muitas ferramentas
+virava dezenas de mensagens no telefone da pessoa.
+
+CLI nova: subcomando "bgh telegram" (--parar, --status, --quem) e "bgh run",
+com build_parser() separado de main() para o parser poder ser conferido em teste
+sem rodar nada. Existe por causa do binario unico: o servico do sistema chama
+este subcomando, porque quem instalou o TEO nao tem python na maquina.
+
+Fusao anti-teste (bug real medido nesta maquina): a suite respondeu "sim" ao
+convite de autostart e criou teo-telegram.service de verdade (~/.config/
+systemd/user, 256 bytes, enabled, 78 restarts em ModuleNotFoundError). Agora
+BGH_TESTE=1 (gravado na abertura da suite) + em_teste()/recusar_teste() em
+bgh/config.py bloqueiam os SEIS instaladores de servico: teste nenhum cria ou
+derruba servico na maquina da pessoa, e a HOME da suite e pasta temporaria.
+
+Corrigidos no caminho: "SyntaxError: unterminated f-string literal" em
+schedule/instalar.py linha 143 e "unterminated string literal" em
+schedule/gatilho.py linha 39 (impediam importar o pacote); chat_id gravado como
+"555 (Nei)" em vez de "555" quando a pessoa escolhia entre dois chats; fakes de
+instalar/derrubar devolvendo string simples onde o core espera (ok, msg)
+(ValueError: too many values to unpack).
+
+Prova de ponta a ponta nesta maquina: mensagem do chat do dono foi lida pelo
+gateway, rodou pelo Agent contra o modelo local (porta 30000) e a resposta
+voltou ao MESMO chat - "DEVOLVIDO AO CHAT 1011818704", duracao do ciclo 33,1 s,
+resposta "telegram-ok".
+
+Testes: suite 1070 -> 1244 verdes (+174). Catalogo i18n 757 -> 823 chaves
+(pt/en/es juntas na mesma linha, ASCII puro). Docs novos no repo:
+docs/DESENVOLVIMENTO.md (fonte unica do desenvolvimento) e docs/TEO_SPEC.md
+(especificacao para reconstrucao).
+
 ## 0.2.71
 
 Perfil cognitivo deixa de saturar (correcao do empate DISC). Com teto antigo de 9 por

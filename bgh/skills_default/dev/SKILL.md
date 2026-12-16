@@ -35,3 +35,6 @@ version: 1.0.0
 - Projeto do usuario em producao: trabalhar numa copia ou branch, nunca direto.
 - Tres tentativas falhando no MESMO ponto: parar, explicar o que tentou e perguntar
   como continuar - nao ficar no loop.
+
+## Licao (2026-12-16)
+Canal Telegram do TEO (projeto br_gateway_harness): testar sem mexer no sistema = HOME isolada. Exportar BGH_HOME=/home/amd/.bgh/scratch/telegram_live e rodar `.venv/bin/python -m bgh.telegram.gateway --uma-vez` (le um ciclo e sai). Chaves ficam em telegram_bot_token / telegram_owner_chat_id / telegram_chats no config.json dessa HOME. Descobrir o chat_id do dono: bgh.telegram.bot.chats_recentes(cfg) depois que a pessoa aperta /start (leitura curta, nao move o offset do gateway). Conferir a chave com getMe via bgh.telegram.bot._base(cfg). pytest NAO esta instalado no venv do projeto: a suite roda como arquivo, nao com -m pytest.
