@@ -57,6 +57,9 @@ MAX_TETO_FRASES = 12
 
 # Os quatro fatores do DISC, na ordem usada no texto.
 FATORES = ("D", "I", "S", "C")
+FATORES_NOME = {"D": "dominancia", "C": "conformidade",
+                "I": "influencia", "S": "estabilidade"}
+
 NOMES_DO_FATOR = {
     "D": "direto e decide rapido",
     "I": "gosta de ideia e de conversar",
@@ -353,9 +356,12 @@ def linhas_descritivas(perfil: dict | None = None) -> list:
     fortes = [f for f in ordem if disc[f] > 0 and disc[f] >= max(2, disc[ordem[0]] // 2)]
     if not fortes:
         fortes = [ordem[0]]
+    total = sum(disc.values())
+    pesos = " ".join(
+        f"{f}={round(disc[f] * 100 / total)}%" for f in ordem)
     linhas: list = []
-    tracos = ", ".join(NOMES_DO_FATOR[f] for f in fortes[:2])
-    linhas.append(f"tracos observados: {tracos}")
+    tracos = ", ".join(FATORES_NOME[f] for f in fortes[:2])
+    linhas.append(f"perfil DISC (peso): {pesos}; tracos dominantes: {tracos}")
     obs = perfil.get("observado") or {}
     media = obs.get("palavras_media_do_pedido")
     if media:

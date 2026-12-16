@@ -6844,11 +6844,13 @@ ok("a medida bruta do jeito de falar fica auditavel no arquivo",
    "palavras_media_do_pedido" in _perfil65["observado"]
    and _perfil65["observado"]["palavras_media_do_pedido"] > 0)
 
-ok("com turno suficiente o perfil descreve sem perguntar",
-   any("tracos observados" in l for l in _pf65.linhas_descritivas(_perfil65)))
+ok("com turno suficiente o perfil descreve sem perguntar (peso + traco)",
+   any("dominancia" in l and "%" in l for l in _pf65.linhas_descritivas(_perfil65)))
 ok("a descricao sai em linha curta (formato do TEO)",
    all(0 < len(l) < 140 for l in _pf65.linhas_descritivas(_perfil65))
    and len(_pf65.linhas_descritivas(_perfil65)) <= _pf65.MAX_LINHAS_DESCRITIVAS)
+ok("a descricao dos fatores NAO vira tabela feia (sem pipe, uma linha so)",
+   all("|" not in l for l in _pf65.linhas_descritivas(_perfil65)))
 
 # A regra de ouro do item 15: nunca virar questionario.
 _fonte65 = (_RAIZ316 / "bgh" / "tools" / "perfil.py").read_text(encoding="utf-8")
@@ -6885,9 +6887,9 @@ ok("sem perfil observado, o prompt nao ganha bloco nenhum",
    all(_mar65 not in _prompts26.build_system_prompt([], [], [], lang=_lg65)
        for _lg65, _mar65 in _MARCAS65.items()))
 _prompt65b = _prompts26.build_system_prompt([], [], [],
-                                            perfil_lines=["tracos observados: direto"])
+                                            perfil_lines=["perfil DISC (peso): D=50% C=25%; tracos dominantes: direto e decide rapido"])
 ok("com perfil observado, o prompt traz o bloco no idioma da tela",
-   _MARCAS65["pt"] in _prompt65b and "tracos observados: direto" in _prompt65b)
+   _MARCAS65["pt"] in _prompt65b and "perfil DISC (peso): D=50% C=25%; tracos dominantes: direto e decide rapido" in _prompt65b)
 ok("o bloco existe nos tres idiomas (cabecalho proprio em cada um)",
    all(_mar65 in str(_prompts26.SECTION[_lg65]["perfil"])
        for _lg65, _mar65 in _MARCAS65.items()))
@@ -6896,7 +6898,7 @@ ok("o prompt proibe expressamente fazer questionario (pt/en/es)",
    and "NEVER run a" in _prompts26.build_system_prompt([], [], [], lang="en")
    and "NUNCA hagas un" in _prompts26.build_system_prompt([], [], [], lang="es"))
 _mixto65 = _prompts26.build_system_prompt(["prefere respostas curtas"], [], [],
-                                          perfil_lines=["tracos observados: direto"])
+                                          perfil_lines=["perfil DISC (peso): D=50% C=25%; tracos dominantes: direto e decide rapido"])
 ok("o bloco do perfil fica ABAIXO das preferencias ditas pela pessoa",
    _mixto65.find("SOBRE O USUARIO") < _mixto65.find(_MARCAS65["pt"]))
 
@@ -6948,7 +6950,7 @@ ok("turnos comuns deixam perfil em disco, sem a pessoa pedir",
 _ag_perfil65.refresh_prompt()
 ok("a conversa passa a carregar o perfil observado no prompt",
    _MARCAS65["pt"] in _ag_perfil65.messages[0]["content"]
-   and "tracos observados" in _ag_perfil65.messages[0]["content"])
+   and "perfil DISC (peso)" in _ag_perfil65.messages[0]["content"])
 ok("o turno nao virou questionario: nenhuma pergunta ao modelo sobre o perfil",
    not any("? voce" in m.get("content", "") for m in _ag_perfil65.messages
            if m.get("role") == "user"))
