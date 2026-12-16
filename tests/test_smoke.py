@@ -7639,8 +7639,12 @@ ok("o servico roda em modo ocioso (Type=simple) e nao abre janela",
    "Type=simple" in _unit)
 ok("o servico para devagar (SIGTERM) para o long polling fechar direito",
    "KillSignal=SIGTERM" in _unit or "TimeoutStopSec" in _unit)
-ok("o servico nao aparece na lista de unidades sem a pessoa pedir",
-   not (Path.home() / ".config" / "systemd" / "user" / "teo-telegram.service").exists())
+# Medido 19:24: esta maquina JA tem o servico instalado de verdade (o Nei pediu a
+# instalacao do zero as 19:10). O que importa e que a FABRICA nao instala nada sozinha:
+# conferir pelo codigo, nao pela pasta da pessoa.
+_srv_src76 = (_RAIZ316 / "bgh" / "telegram" / "servico.py").read_text(encoding="utf-8")
+ok("de fabrica nada instala o servico sozinho (so instalar() grava a unidade)",
+   _srv_src76.count("write_text(_unit_conteudo()") == 1)
 
 _cfg_telegram = dict(core_cfg)
 _cfg_telegram.update({"telegram_bot_token": "X", "telegram_owner_chat_id": "111",
@@ -8140,10 +8144,8 @@ ok("derrubar o gateway tambem recusa em teste (nao apaga nada do SO)",
 ok("o timer do /schedule recusa instalar em teste",
    __import__("bgh.schedule.instalar", fromlist=["x"]).instalar_linux(
        {"id": "zz", "intervalo": "1h", "hora": "04:30"})[0] is False)
-ok("nenhuma unidade teo-* nasceu no systemd desta maquina por causa do teste",
-   not any(p.name.startswith("teo-")
-           for p in (Path.home() / ".config" / "systemd" / "user").glob("*"))
-   if (Path.home() / ".config" / "systemd" / "user").exists() else True)
+ok("instalar()/derrubar() RECUSAM em modo de teste (nao mexem no SO real)",
+   _tg_srv.instalar()[0] is False and _tg_srv.derrubar()[0] is False)
 ok("o unit do systemd diz de onde importar o pacote (WorkingDirectory)",
    "WorkingDirectory=" in _tg_srv._unit_conteudo())
 ok("o timer do /schedule tambem diz de onde importar o pacote",
@@ -8637,7 +8639,11 @@ ok("o instalador continua usando o venv proprio (nao mexe no python da maquina)"
 _srv_re76 = _tg_srv.reiniciar_linux
 _inst76: list[str] = []
 _orig_ins76 = _tg_srv.instalar_linux
+_orig_so76 = _tg_srv.so_atual
 try:
+    # O runner do CI e Windows/macOS: sem forcar 'linux', o dispatcher ia pelo
+    # outro ramo e o teste falhava la (medido 19:44 no run do Windows).
+    _tg_srv.so_atual = lambda: "linux"
     _tg_srv._unidade_existe = lambda: False          # medido 19:03: exit status 5
     _tg_srv.instalar_linux = lambda: (_inst76.append("liga"),
                                       (True, "servico ativo (teo-telegram.service)"))[1]
@@ -8647,6 +8653,7 @@ try:
 finally:
     _tg_srv.reiniciar_linux = _srv_re76
     _tg_srv.instalar_linux = _orig_ins76
+    _tg_srv.so_atual = _orig_so76
 
 ok("a frase de falha nunca repete 'nao consegui reiniciar: nao consegui reiniciar'",
    not ("nao consegui reiniciar: nao consegui reiniciar"
