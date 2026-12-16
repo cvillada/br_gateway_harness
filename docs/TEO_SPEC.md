@@ -6,7 +6,7 @@ maquina ou o repo se perderem; (2) guia de referencia permanente enquanto novas
 funcionalidades saem. Toda release nova atualiza este arquivo junto com o
 DESENVOLVIMENTO.md e o CHANGELOG.
 
-Data da especificacao: 16/12/2026 | versao base: 0.2.74 | suite: 1281 verdes
+Data da especificacao: 16/12/2026 | versao base: 0.2.74 | suite: 1282 verdes
 
 ## 1. Identidade
 
@@ -166,7 +166,7 @@ Comandos: /ajuda, /nova, /sessoes, /abrir N, /mem <texto>, /modelo [nome],
 
 - Suite oficial: tests/test_smoke.py (principal), test_app.py, test_rapido.py.
   Rodar: .venv/bin/python tests/test_smoke.py (BGH_HOME aponta para pasta temporaria).
-- Estado medido 16/12/2026: 1281 ok (suite cresceu 1070 -> 1244 -> 1275 -> 1281 ate a 0.2.74).
+- Estado medido 16/12/2026: 1282 ok (suite cresceu 1070 -> 1244 -> 1275 -> 1282 ate a 0.2.74).
 - Regras conferidas por teste: versao nos dois lugares, CHANGELOG com a secao,
   ASCII puro nos READMEs/docs, estrutura dos 3 READMEs igual, tabela das skills
   bate com as pastas, contrato das SKILL.md (frontmatter, nome=pasta, <=110 chars),

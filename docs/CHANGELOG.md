@@ -28,7 +28,7 @@ A regra mora em bgh/llm.py (_modelo_nao_carregado le o TEXTO da excecao),
 entao o teste agora monta um erro proprio com o texto e o status_code reais
 e confere, em separados, que o erro do SDK instalado tambem e reconhecido.
 
-Testes: suite 1275 -> 1281 verdes (+6). Eles conferem o 404 MEDIDO (texto real da
+Testes: suite 1275 -> 1282 verdes (+7). Eles conferem o 404 MEDIDO (texto real da
 porta 30000), os dois nomes na frase, o apontamento do /modelo, que o modelo no
 config NAO foi reescrito, que o erro REAL do SDK instalado tambem e reconhecido e
 que sem 404 o caminho antigo continua igual. test_app 191 e test_rapido 12

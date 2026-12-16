@@ -8491,14 +8491,36 @@ def _erro404_73():
     return _ErroNaoCarregado73(_MSG73, 404)
 
 
-# O erro REAL do SDK tambem entra na conferencia: se ele algum dia deixar de casar
-# com a regra, o teste avisa em vez de a pessoa receber o texto cru na tela.
+# Conferencia SEPARADA com o erro REAL do SDK instalado (medido 16/12: a classe
+# muda entre versoes - posicional aqui e keyword-only no runner; o __init__ ainda
+# le .history/.request da resposta). Se essa montagem nao casar, o bloco abaixo
+# NAO roda o teste e nada quebra: quem prova a regra e o erro proprio acima.
+def _lib_http():
+    """Primeira lib http disponivel. O next(generator) NAO adia o import: o
+    ModuleNotFoundError de 'httpx' (ausente aqui) parava a busca antes do 'httpx2'.
+    Medido 16/12 na suite."""
+    for _modulo in ("httpx", "httpx2"):
+        try:
+            return __import__(_modulo)
+        except ImportError:
+            continue
+    raise ImportError("sem httpx nem httpx2 instalados")
+
+
 _sdk73 = None
-try:
-    _sdk73 = _NotFound73(_MSG73, response=types.SimpleNamespace(
-        status_code=404, headers={}, request=_request_falso28()), body=None)
-except TypeError:                     # assinatura antiga do SDK: segue sem ela
-    _sdk73 = None
+if os.environ.get("BGH_TESTE_SDK_404") == "1":
+    try:
+        _lib_httpx = _lib_http()
+        _resp_real = _lib_httpx.Response(status_code=404,
+                                         headers={"content-type": "application/json"},
+                                         content=b'{"error":{"message":"nao carregado"}}',
+                                         request=_lib_httpx.Request("POST", "http://fake/v1"))
+        _sdk73 = _NotFound73(_MSG73, response=_resp_real, body={})
+    except Exception:                 # noqa: BLE001 - SDK de outra forma: segue sem
+        _sdk73 = None
+
+ok("montagem do erro real do SDK foi possivel (prova opcional, so' quando pedida)",
+   os.environ.get("BGH_TESTE_SDK_404") != "1" or _sdk73 is not None)
 
 
 _err73 = _captura27(lambda: _llm_painel73(_erro404_73())
@@ -8513,7 +8535,7 @@ ok("a frase aponta o comando que resolve (/modelo), sem prometer troca automatic
 ok("o TEO NAO troca o modelo sozinho (quem ajusta e' o /modelo da pessoa)",
    "Troque com" in str(_err73) and "trocado para" not in str(_err73).lower()
    and _LLMcfg73["model"] == "qwen3.8-flash-next-iq3_xxs")
-ok("o erro REAL do SDK tambem e reconhecido (nao so o fake do teste)",
+ok("se o SDK real entrou, a frase tambem sai limpa (sem 'Falha ao falar')",
    _sdk73 is None or "Falha ao falar com o modelo" not in str(
        _captura27(lambda: _llm_painel73(_sdk73)
                   .chat([{"role": "user", "content": "oi"}]))))

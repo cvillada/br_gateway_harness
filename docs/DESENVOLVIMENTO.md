@@ -5,12 +5,12 @@ Antes de mexer no codigo, leia ele inteiro. Ele consolida tudo que estava
 espalhado entre o SKILL.md do Hermes (.hermes/skills/bgh-motor/, parado na
 v0.2.50) e o docs/ do repo, conferido contra o codigo de hoje.
 
-Data da consolidacao: 16/12/2026 | versao do codigo: 0.2.74 | suite: 1281 verdes
+Data da consolidacao: 16/12/2026 | versao do codigo: 0.2.74 | suite: 1282 verdes
 
 ## 1. Estado medido hoje (nao deduzir, conferir)
 
 - Versao: 0.2.72 (bgh/__init__.py E pyproject.toml - OS DOIS, sempre juntos).
-- Suite local: .venv/bin/python tests/test_smoke.py -> 1281 ok.
+- Suite local: .venv/bin/python tests/test_smoke.py -> 1282 ok.
 - Config real desta maquina (~/.bgh/config.json):
   - max_tool_rounds = 20, max_tool_rounds_teto = 120 (NAO sao 12/40: isso era
     antigo; o texto do Hermes esta defasado nesse ponto).
