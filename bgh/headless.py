@@ -24,12 +24,14 @@ def ask_recusa(label: str, detail: str, allow_always: bool) -> str:
     return "d"
 
 
-def run_once(cfg: dict, pedido: str, llm=None, ask=None, on_event=None) -> str:
+def run_once(cfg: dict, pedido: str, llm=None, ask=None, on_event=None,
+             imagens: list | None = None) -> str:
     """Roda UM pedido pelo Agent inteiro e devolve o texto final ('' se vazio).
 
     llm: cliente a usar (padrao: LLM(cfg)). ask: funcao (label, detail,
     allow_always) -> "o"/"s"/"a"/"d"; sem ela nada perigoso roda.
     on_event: callback(nome_ferramenta, resumo) para o canal mostrar progresso.
+    imagens: caminhos de fotos do turno (canal Telegram), mandados pela visao.
     """
     from . import tabela as _tabela_mod
     from .agent import Agent, SESSION_FILE
@@ -45,7 +47,7 @@ def run_once(cfg: dict, pedido: str, llm=None, ask=None, on_event=None) -> str:
         cfg_uso = dict(cfg)
         agent = Agent(cfg_uso, llm or LLM(cfg_uso),
                       Gate(cfg_uso, ask or ask_recusa), on_event=on_event)
-        resposta = agent.run_turn(str(pedido or ""))
+        resposta = agent.run_turn(str(pedido or ""), imagens=imagens)
         # Canal sem tela (Telegram, agendador) nao tem fonte monoespacada:
         # caixa ASCII nunca alinha la. Tabelas viram registro por registro.
         try:

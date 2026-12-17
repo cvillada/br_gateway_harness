@@ -43,21 +43,37 @@ def eh_dono(cfg: dict, chat_id) -> bool:
 def ler_update(atualizacao: dict) -> tuple[str, str] | None:
     """Extrai (chat_id, pedido literal) do update do Telegram.
 
-    Devolve None quando nao ha texto (figurinha, foto, mensagem editada, resposta
-    de enquete): isso nunca vira pedido para o modelo.
+    Devolve None quando nao ha nada util (figurinha, mensagem editada, resposta
+    de enquete). FOTO e VOZ agora contam: a caption da foto/voz vira o pedido e
+    o gateway anexa o arquivo pelo file_id (ver telegram/anexos.py). Foto/voz SEM
+    caption tambem viram pedido ('' - o turno roda so com o anexo).
     """
+    from .anexos import tipo_do_update
+
     if not isinstance(atualizacao, dict):
         return None
     msg = atualizacao.get("message")
     if not isinstance(msg, dict):
         return None
-    texto = str(msg.get("text") or "").strip()
-    if not texto:
+    tem_anexo = bool(tipo_do_update(msg))
+    texto = str(msg.get("text") or msg.get("caption") or "").strip()
+    if not tem_anexo and not texto:
         return None
     chat = msg.get("chat")
     if not isinstance(chat, dict) or chat.get("id") is None:
         return None
     return (_normal(chat["id"]), texto)
+
+
+def anexo_da_mensagem(msg: dict) -> tuple[str, str]:
+    """(tipo, file_id) da foto ou voz da mensagem; ('', '') se so texto."""
+    from .anexos import tipo_do_update, file_id_de
+
+    tipo = tipo_do_update(msg)
+    if not tipo:
+        return "", ""
+    file_id, _ext = file_id_de(msg)
+    return tipo, file_id
 
 
 def opcoes_de_licenca(allow_always: bool) -> tuple[list[str], list[str]]:

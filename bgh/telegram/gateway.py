@@ -44,19 +44,26 @@ def decidir(cfg: dict, atualizacao: dict, pendencia: dict | None = None) -> dict
     Com uma licenca aberta, a proxima mensagem do DONO e a RESPOSTA do menu (1/2/3/4)
     - ela nunca e tratada como pedido novo. Mensagem de outro chat continua ignorada.
     """
+    msg = atualizacao.get("message") if isinstance(atualizacao, dict) else None
+    tipo_anexo, file_id = ("", "")
+    if isinstance(msg, dict):
+        tipo_anexo, file_id = canal_mod.anexo_da_mensagem(msg)
     lido = canal_mod.ler_update(atualizacao)
     if lido is None:
-        return {"acao": "ignora", "motivo": "sem texto"}
+        return {"acao": "ignora", "motivo": "sem nada util"}
     chat_id, pedido = lido
     if not canal_mod.pode_mandar(cfg, chat_id):
         # O bot recebe mensagem de qualquer um que achou o nome dele: aqui corta.
         return {"acao": "ignora", "motivo": "chat nao permitido"}
-    if not pedido.strip():
-        return {"acao": "ignora", "motivo": "sem texto"}
     alvo = canal_mod._normal(chat_id)
     if pendencia and pendencia.get("chat_id") == alvo:
         return {"acao": "resposta", "chat_id": alvo, "pedido": pedido}
-    return {"acao": "roda", "chat_id": alvo, "pedido": pedido}
+    # Foto sem caption e pedido vazio: roda so com o anexo. Sem anexo nenhum,
+    # texto vazio continua ignorado (enquete, figurinha).
+    if not pedido.strip() and not tipo_anexo:
+        return {"acao": "ignora", "motivo": "sem texto"}
+    return {"acao": "roda", "chat_id": alvo, "pedido": pedido,
+            "anexo_tipo": tipo_anexo, "anexo_file_id": file_id}
 
 
 def ask_do_chat(cfg: dict, chat_id, enviar=None, proxima_resposta=None,
@@ -148,12 +155,28 @@ def troca_de_servidor(antes: dict, depois: dict) -> str:
     return t("tg.troca_servidor", model=servidor_agora[1], url=servidor_agora[0])
 
 
+def _roda_com_ou_sem_anexo(roda, cfg, chat_id, pedido, kwargs_anexo):
+    """Chama o executavel com o anexo; se ele nao conhece os argumentos, roda sem.
+
+    So o TypeError DA CHAMADA cai aqui ('unexpected keyword argument'): qualquer
+    outro erro explode normal e vira texto no chat pelo ciclo.
+    """
+    try:
+        return roda(cfg, chat_id, pedido, **kwargs_anexo)
+    except TypeError as exc:
+        if "unexpected keyword argument" not in str(exc):
+            raise
+        return roda(cfg, chat_id, pedido)
+
+
 def ciclo(cfg: dict, ler=None, enviar=None, executar=None) -> str:
     """Um ciclo do gateway. Devolve um resumo curto para o log.
 
     ler(): (updates, aviso) - padrao: bot.ler_updates (long polling real)
     enviar(chat_id, texto): devolve a resposta para a pessoa
-    executar(chat_id, pedido): roda o pedido sem tela e devolve o texto
+    executar(chat_id, pedido, allow_ask=True, anexo_tipo='', anexo_file_id=''):
+        roda o pedido sem tela e devolve o texto. A legenda da foto/voz ja vem
+        dentro de `pedido`; os arquivos chegam por tipo/file_id.
     """
     le = ler or bot_mod.ler_updates
     manda = enviar or bot_mod.enviar
@@ -185,8 +208,11 @@ def ciclo(cfg: dict, ler=None, enviar=None, executar=None) -> str:
             manda(cfg, chat_id, local)
             feitos += 1
             continue
+        kwargs_anexo = {"anexo_tipo": escolha.get("anexo_tipo", ""),
+                        "anexo_file_id": escolha.get("anexo_file_id", "")}
         try:
-            resposta = roda(cfg, chat_id, escolha["pedido"])
+            resposta = _roda_com_ou_sem_anexo(roda, cfg, chat_id, escolha["pedido"],
+                                              kwargs_anexo)
         except Exception as exc:  # noqa: BLE001 - o gateway nunca morre por turno
             resposta = t("tg.falha_turno", erro=str(exc)[:200])
         manda(cfg, chat_id, resposta)
@@ -341,13 +367,16 @@ def _limpar_respostas() -> None:
 _MAX_PROGRESSO = 3
 
 
-def _executar_padrao(cfg: dict, chat_id: str, pedido: str) -> str:
+def _executar_padrao(cfg: dict, chat_id: str, pedido: str,
+                     anexo_tipo: str = "", anexo_file_id: str = "") -> str:
     """Roda o pedido pelo Agent inteiro, sem tela, com a licenca indo para o chat.
 
     Tudo que o turno produz volta para o MESMO canal que pediu: o progresso das
     ferramentas, o menu de licenca e a resposta final (ciclo envia no chat_id).
+    Foto vira imagem do turno (visao); voz vira texto pelo ditado offline.
     """
     from ..headless import run_once
+    from . import anexos as _anexos
 
     fila = _fila_de_respostas()
     posicao = {"i": 0}
@@ -362,6 +391,27 @@ def _executar_padrao(cfg: dict, chat_id: str, pedido: str) -> str:
 
     ask = ask_do_chat(cfg, chat_id, proxima_resposta=proxima)
 
+    # Anexo recebido: baixa e prepara ANTES do turno. Falha devolve o motivo em
+    # texto simples (o ciclo manda no chat); nada roda com anexo perdido.
+    imagens: list[str] = []
+    temporario = None
+    if anexo_tipo == "foto":
+        temporario, aviso_anexo = _anexos.baixar_arquivo(cfg, anexo_file_id, ".jpg")
+        if aviso_anexo:
+            return aviso_anexo
+        if temporario is not None:
+            imagens.append(str(temporario))
+    elif anexo_tipo == "voz":
+        temporario, aviso_anexo = _anexos.baixar_arquivo(cfg, anexo_file_id, ".oga")
+        if aviso_anexo:
+            return aviso_anexo
+        if temporario is not None:
+            texto_voz, aviso_voz = _anexos.transcrever_voz(cfg, temporario)
+            if aviso_voz:
+                return aviso_voz
+            if texto_voz.strip():
+                pedido = f"{pedido}\n[audio transcrito: {texto_voz}]".strip()
+
     def progresso(nome: str, resumo: str) -> None:
         # O canal sem tela nao tem barra de atividade: o aviso vai para o chat.
         if posicao["progresso"] < _MAX_PROGRESSO:
@@ -372,10 +422,12 @@ def _executar_padrao(cfg: dict, chat_id: str, pedido: str) -> str:
     indicador.abrir()          # o topo do chat mexe na hora que o pedido comeca
     indicador.manter()         # e continua mexendo enquanto o turno anda
     try:
-        return run_once(cfg, pedido, ask=ask, on_event=progresso)
+        return run_once(cfg, pedido, ask=ask, on_event=progresso,
+                        imagens=imagens or None)
     finally:
         indicador.fechar()     # acabou o turno: para de renovar (gateway ocioso)
         _limpar_respostas()
+        _anexos.apagar(temporario)   # arquivo do chat nunca fica guardado
 
 
 class _IndicadorDigitando:

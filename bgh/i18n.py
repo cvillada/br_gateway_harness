@@ -3446,6 +3446,13 @@ APP = {
                       "En este chat: envie la pregunta normal o /ayuda. Los gestos de "
                       "teclado (CTRL+C, ESC, F2, rueda del mouse) y los menus de "
                       "archivo existen solo en la pantalla del TEO."),
+    # Foto e voz pelo chat do telefone (anexos): falha vira aviso curto no chat.
+    "tg.anexo_sem_id": ("recebi a mensagem mas o Telegram nao me deu o arquivo dela.",
+                        "I got the message but Telegram did not hand over its file.",
+                        "Recibi el mensaje pero Telegram no me dio su archivo."),
+    "tg.audio_indisponivel": ("ainda nao posso ouvir audio neste TEO (falta o ditado).",
+                              "this TEO cannot listen to audio yet (dictation missing).",
+                              "aun no puedo escuchar audio en este TEO (falta el dictado)."),
     "tg.status.titulo": ("estado do canal", "channel status", "estado del canal"),
     "cmd.agenda.uso": ("esta tela nao tem menu numerado: use /schedule listar "
                        "para ver as rotinas e /schedule apagar <id> para tirar uma",

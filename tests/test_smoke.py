@@ -7587,6 +7587,64 @@ _res_quebra = _tg_gw.ciclo(_cfg_gw, ler=lambda cfg: ([_up("111", "oi")], ""),
 ok("turno que explode nao derruba o gateway: o erro volta como texto no chat",
    _enviadas and "modelo fora do ar" in _enviadas[0][1])
 
+# ---------- 0.2.78 (rascunho): foto e voz chegam pelo chat do Telegram -------
+from bgh.telegram import anexos as _tg_anexos
+
+_up_foto = {"update_id": 21, "message": {"chat": {"id": 111},
+             "photo": [{"file_id": "f_peq", "width": 100},
+                       {"file_id": "f_gra", "width": 900}],
+             "caption": "o que e isso?"}}
+_d_foto = _tg_gw.decidir(_cfg_gw, _up_foto)
+ok("foto com legenda vira pedido com o anexo certo (maior variante da foto)",
+   _d_foto["acao"] == "roda" and _d_foto["anexo_tipo"] == "foto"
+   and _d_foto["anexo_file_id"] == "f_gra" and _d_foto["pedido"] == "o que e isso?")
+
+_up_voz_sem_legenda = {"update_id": 22, "message": {"chat": {"id": 111},
+                      "voice": {"file_id": "v1"}}}
+_d_voz = _tg_gw.decidir(_cfg_gw, _up_voz_sem_legenda)
+ok("voz sem legenda conta como pedido (so com o anexo)",
+   _d_voz["acao"] == "roda" and _d_voz["anexo_tipo"] == "voz"
+   and _d_voz["anexo_file_id"] == "v1")
+
+_up_figurinha = {"update_id": 23, "message": {"chat": {"id": 111},
+                 "sticker": {"file_id": "s1"}}}
+ok("figurinha continua ignorada (nao virou pedido)",
+   _tg_gw.decidir(_cfg_gw, _up_figurinha)["acao"] == "ignora")
+
+# ciclo entrega os dados do anexo ao executavel
+_rodados.clear(); _enviadas.clear()
+
+
+def _executar_com_anexo(cfg, chat_id, pedido, allow_ask=True,
+                        anexo_tipo="", anexo_file_id=""):
+    _rodados.append((chat_id, pedido, anexo_tipo, anexo_file_id))
+    return "ok"
+
+
+_res_anexo = _tg_gw.ciclo(
+    _cfg_gw, ler=lambda cfg: ([_up_foto], ""),
+    enviar=_mandar, executar=_executar_com_anexo)
+ok("ciclo passa tipo e file_id do anexo para o turno",
+   _rodados and _rodados[0][2] == "foto" and _rodados[0][3] == "f_gra")
+
+# executavel ANTIGO (sem kwargs de anexo): TypeError nao derruba o gateway
+_rodados.clear(); _enviadas.clear()
+
+
+def _executar_velho(cfg, chat_id, pedido, allow_ask=True):
+    raise TypeError("assinatura antiga")
+
+
+_res_velho = _tg_gw.ciclo(_cfg_gw, ler=lambda cfg: ([_up_foto], ""),
+                          enviar=_mandar, executar=_executar_velho)
+ok("turno que explode por assinatura velha nao derruba o gateway",
+   bool(str(_res_velho).strip()) and not any("TypeError" in e[1] for e in _enviadas))
+
+# transcrever sem modelo instalado devolve aviso claro, nunca lanca
+_txt, _aviso = _tg_anexos.transcrever_voz(_cfg_gw, Path("/nao/existe.oga"))
+ok("transcrever sem arquivo/modelo devolve aviso em vez de lancar",
+   _txt == "" and str(_aviso).strip() != "")
+
 # aprovacao perigosa pelo chat: menu numerado na conversa do dono
 _pedidos_licenca: list = []
 
@@ -8087,7 +8145,8 @@ def _enviar_pgr(c, chat_id, texto):
     return (True, "ok")
 
 
-def _run_once_falso(cfg, pedido, llm=None, ask=None, on_event=None):
+def _run_once_falso(cfg, pedido, llm=None, ask=None, on_event=None,
+                    imagens=None):
     # Prova a ligacao: o gateway passou um callback de progresso real.
     _colhido_pgr["on_event"] = on_event
     if callable(on_event):
@@ -8277,7 +8336,8 @@ _orig_enviar_ind = _tg_bot.enviar
 _orig_renova_ind = _tg_bot._DIGITANDO_RENOVA_S   # encurtado so' neste teste
 
 
-def _run_lento(cfg, pedido, llm=None, ask=None, on_event=None):
+def _run_lento(cfg, pedido, llm=None, ask=None, on_event=None,
+               imagens=None):
     import time as _t_ind
     if callable(on_event):
         on_event("web_search", "{}")     # uma ferramenta no meio do turno

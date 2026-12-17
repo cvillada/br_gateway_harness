@@ -1,3 +1,17 @@
+## 0.2.78
+
+Foto e voz chegam pelo chat do Telegram (antes so texto: o resto caia no chao).
+- `telegram/anexos.py` (novo): baixa foto/ogg pela API do bot (getFile/download),
+  converte ogg -> PCM 16 kHz com ffmpeg e transcreve com o MESMO ditado offline
+  (vosk) do TEO: o audio nao sai da maquina.
+- Foto vira imagem do turno pela visao (`run_once(..., imagens=[...])`, caminho
+  ja existente do Agent). Caption da foto/voz entra como pedido junto.
+- `canal.ler_update` reconhece photo/caption e voice/audio; `decidir`/`ciclo`
+  passam tipo e file_id ao turno. Figurinha e enquete continuam ignoradas.
+- Temporarios somem no fim do ciclo; falha de download/ditado vira aviso curto
+  no chat (falha fechada: nada roda com anexo perdido).
+- Suite 1297 -> 1303 (+6 testes do canal); test_app 191; test_rapido 16.
+
 ## 0.2.77
 
 Tabela no Telegram deixa de chegar crua. O gateway roda o turno pelo headless
