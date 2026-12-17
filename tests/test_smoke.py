@@ -836,8 +836,12 @@ ok("negar numa licenca unica bloqueia o comando todo", not allowed and "BLOQUEAD
 from bgh.approvals import dangerous_rules as _dr_tmp
 ok("rm de arquivo em /tmp nao vira regra perigosa (limpeza do proprio TEO)",
    _dr_tmp("cp /tmp/a.ogg ~/Documentos/a.ogg && ls /tmp && rm /tmp/a.ogg") == [])
+# O alvo usa o HOME da maquina que roda (no CI e' /home/runner, nao /home/amd):
+# o codigo compara com Path.home(), entao o teste nao pode cravar um usuario.
+import os as _os
+_scratch_alvo = Path.home() / ".bgh" / "scratch" / "tmp" / "tts_x.ogg"
 ok("rm dentro de ~/.bgh/scratch tambem e limpeza propria (sem licenca)",
-   _dr_tmp("rm /home/amd/.bgh/scratch/tmp/tts_x.ogg") == [])
+   _dr_tmp(f"rm {_scratch_alvo}") == [])
 # ---------- sessao propria do Telegram (sem mistura com a tela) ---------------
 _ok_sess_env = 'BGH_SESSION_FILE' in open("bgh/config.py", encoding="utf-8").read() \
    and 'Environment=BGH_SESSION_FILE=/home/amd/.bgh/session-telegram.json' \
