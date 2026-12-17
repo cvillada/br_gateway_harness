@@ -843,11 +843,18 @@ _scratch_alvo = Path.home() / ".bgh" / "scratch" / "tmp" / "tts_x.ogg"
 ok("rm dentro de ~/.bgh/scratch tambem e limpeza propria (sem licenca)",
    _dr_tmp(f"rm {_scratch_alvo}") == [])
 # ---------- sessao propria do Telegram (sem mistura com a tela) ---------------
-_ok_sess_env = 'BGH_SESSION_FILE' in open("bgh/config.py", encoding="utf-8").read() \
-   and 'Environment=BGH_SESSION_FILE=/home/amd/.bgh/session-telegram.json' \
-       in open("/home/amd/.config/systemd/user/teo-telegram.service", encoding="utf-8").read()
-ok("o servico do Telegram usa SESSAO PROPRIA (env BGH_SESSION_FILE): chat != tela",
-   _ok_sess_env)
+# O teste olha DUAS coisas: o codigo respeita o env, e o SERVICO desta maquina
+# define o arquivo proprio. No CI nao existe servico systemd - nesse caso so se
+# exige a parte do codigo (a linha do servico fica registrada no README/docs).
+_servico_tg = Path.home() / ".config" / "systemd" / "user" / "teo-telegram.service"
+_ok_codigo = 'BGH_SESSION_FILE' in open("bgh/config.py", encoding="utf-8").read()
+if _servico_tg.exists():
+    _ok_linha = 'Environment=BGH_SESSION_FILE=' in _servico_tg.read_text(encoding="utf-8")
+else:
+    _ok_linha = True  # sem servico nesta maquina (CI): vale a regra do codigo
+ok("o config respeita BGH_SESSION_FILE (sessao separada por canal)", _ok_codigo)
+ok("o servico do Telegram (quando existe) define SESSAO PROPRIA: chat != tela",
+    _ok_linha)
 
 ok("rm FORA de temporarios continua pedindo licenca (nao afrouxou a seguranca)",
    bool(_dr_tmp("rm /var/log/syslog")) and bool(_dr_tmp("rm -r ~/Documentos/fotos")))
