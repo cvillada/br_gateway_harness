@@ -477,6 +477,8 @@ class Agent:
         elif pendente:
             self._note(t("agent.pendente_ignorado"))
         extras = [t("agent.now_line", quando=i18n.when_now())]
+        if self.cfg.get("canal_sem_tela"):
+            extras.append(t("agent.sem_tela"))
         lembretes = self._memorias_do_pedido(user_text)
         # Guardadas: o conferidor usa as MESMAS memorias para descobrir regra de
         # formato que a pessoa deu em outro dia ("sem tabela", "respostas curtas").

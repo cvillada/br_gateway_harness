@@ -1,3 +1,34 @@
+## 0.2.79
+
+O Telegram vira uma conversa de verdade: contexto entre mensagens, resposta em
+voz offline e zero ruido no chat. Tudo medido ao vivo dia 17/12/2026 com o dono.
+
+- Contexto persistente no chat: o gateway marca `canal_sem_tela=True` ANTES do
+  backup do `headless.run_once`, e o `finally` nao apaga a sessao nesse caso -
+  a proxima mensagem ve o historico (turno 1 vio 1 msg, turno 2 vio 2).
+  TUI/webapp/agendador continuam isolados como antes.
+- Sessoes separadas por canal: `config.SESSION_FILE` respeita o env
+  `BGH_SESSION_FILE`; o servico teo-telegram define um arquivo proprio
+  (`~/.bgh/session-telegram.json`) - o chat nunca mistura com a tela/dev.
+  Instalacao nova precisa configurar esse env no servico (ver docs/DESENVOLVIMENTO).
+- Resposta em voz (TTS local Piper): pedido "manda em audio" dispara
+  `_enviar_resposta_em_voz` no gateway; ogg vai como nota de voz (campo voice).
+  A voz segue `cfg["lang"]`: pt = Helena (feminina, escolha do dono), en = Amy,
+  es = Claude - todas baixadas de uma vez e offline. Falha vira aviso curto.
+- Reconhecimento ampliado: ~44 frases pedindo audio em pt/en/es
+  (`canal.pede_audio`); palavras soltas que casavam com frase normal ("falar")
+  foram removidas - pedido comum nao vira audio indevido.
+- Gate do rm: remover SO temporarios proprios (/tmp, /var/tmp, ~/.bgh) nao pede
+  licenca (era menu alarmista para limpeza do proprio ogg); piso duro intacto.
+- Download oficial do anexo: `https://api.telegram.org/file/bot<TOKEN>/<path>`
+  (a variante ".../download/<path>" da 404 sempre); foto tenta TODAS as variantes
+  do file_id quando uma expira; log de id+size no journal.
+- Progresso mudo por padrao no chat (`_MAX_PROGRESSO_PADRAO = 0`; quem quiser
+  liga pelo config `telegram_progresso_max`).
+- Pedido sem tela injeta a regra i18n `agent.sem_tela` nos 3 idiomas: nada de
+  salvar arquivos por conta propria nem citar caminho/venv na resposta.
+- Suite 1303 -> 1314 (+11); test_app 191; test_rapido 16.
+
 ## 0.2.78
 
 Foto e voz chegam pelo chat do Telegram (antes so texto: o resto caia no chao).

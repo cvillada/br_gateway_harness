@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 
 import requests  # modulo do projeto; os testes trocam este atributo por um fake
 
@@ -158,6 +159,35 @@ def enviar(cfg: dict, chat_id: str, texto: str) -> tuple[bool, str]:
 # surgia do nada (o que o dono relatou). Quem renova e o gateway: a cada
 # ferramenta que o turno executa e, no minimo, a cada _DIGITANDO_RENOVA_S.
 _DIGITANDO_RENOVA_S = 4
+
+
+def enviar_arquivo(cfg: dict, chat_id: str, caminho, campo: str = "voice",
+                   ogg: bool = False) -> tuple[bool, str]:
+    """Manda um arquivo (voz ou foto) no chat. Devolve (ok, aviso).
+
+    Usado pela resposta em AUDIO do pedido ('fale a resposta'): o Telegram mostra
+    a bolha verde de voz quando o campo e 'voice' com OGG/Opus.
+    """
+    token = str(cfg.get("telegram_bot_token") or "").strip()
+    if not token:
+        return False, t("tg.sem_chave")
+    try:
+        with open(caminho, "rb") as fh:
+            conteudo = fh.read()
+        nome = Path(str(caminho)).name
+        tipo = "audio/ogg" if str(nome).endswith(".ogg") else "application/octet-stream"
+        endpoint = "sendVoice" if campo == "voice" else "sendPhoto"
+        resposta = requests.post(_base(cfg) + endpoint,
+                                 data={"chat_id": str(chat_id)},
+                                 files={campo: (nome, conteudo, tipo)},
+                                 timeout=60)
+        resposta.raise_for_status()
+        corpo = resposta.json()
+    except Exception as exc:  # noqa: BLE001
+        return False, _motivo_curto(exc, token)
+    if not corpo.get("ok"):
+        return False, _motivo_curto(corpo.get("description") or "recusado", token)
+    return True, "arquivo enviado"
 
 
 def digitando(cfg: dict, chat_id: str) -> tuple[bool, str]:

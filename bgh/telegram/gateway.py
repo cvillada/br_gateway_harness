@@ -216,8 +216,35 @@ def ciclo(cfg: dict, ler=None, enviar=None, executar=None) -> str:
         except Exception as exc:  # noqa: BLE001 - o gateway nunca morre por turno
             resposta = t("tg.falha_turno", erro=str(exc)[:200])
         manda(cfg, chat_id, resposta)
+        if canal_mod.pede_audio(escolha["pedido"]):
+            _enviar_resposta_em_voz(cfg, chat_id, resposta, manda)
         feitos += 1
     return "ciclo: " + str(feitos) + " pedido(s) rodado(s)"
+
+
+def _enviar_resposta_em_voz(cfg: dict, chat_id: str, texto: str, manda) -> None:
+    """Manda a MESMA resposta como VOZ quando o pedido pediu audio (TTS local).
+
+    Nunca derruba o ciclo: qualquer falha vira um aviso curto no chat.
+    A voz segue cfg["lang"] (pt=Miro, en=Amy, es=Claude); todas femininas, offline.
+    """
+    from .. import tts as _tts
+
+    # A voz segue a lingua que o cliente setou no config (pt/en/es).
+    caminho, aviso = _tts.sintetizar(str(texto or ""), lingua=cfg.get("lang"))
+    if caminho is None:
+        manda(cfg, chat_id, aviso or t("tg.voz_falhou"))
+        return
+    try:
+        ok, aviso2 = bot_mod.enviar_arquivo(cfg, chat_id, caminho, campo="voice")
+        if not ok:
+            manda(cfg, chat_id, aviso2)
+    finally:
+        from . import anexos as _anexos_mod
+        try:
+            _anexos_mod.apagar(caminho)
+        except Exception:  # noqa: BLE001
+            pass
 
 
 # Quanto tempo o gateway espera uma resposta de licenca no chat antes de negar.
@@ -364,7 +391,18 @@ def _limpar_respostas() -> None:
 
 # Quantos avisos de trabalho o chat recebe por pedido. Sem teto, um pedido com
 # muitas ferramentas virava dezenas de mensagens no telefone da pessoa.
-_MAX_PROGRESSO = 3
+# Quantas mensagens de progresso o chat recebe por turno. O topo "Digitando..."
+# ja mostra que o TEO esta vivo, entao o padrao e MUDO (0): quem quiser ver as
+# ferramentas uma a uma liga telegram_progresso_max no config.
+_MAX_PROGRESSO_PADRAO = 0
+
+
+def _max_progresso(cfg: dict) -> int:
+    try:
+        valor = int(cfg.get("telegram_progresso_max", _MAX_PROGRESSO_PADRAO))
+    except (TypeError, ValueError):
+        return _MAX_PROGRESSO_PADRAO
+    return max(0, min(valor, 5))
 
 
 def _executar_padrao(cfg: dict, chat_id: str, pedido: str,
@@ -412,17 +450,22 @@ def _executar_padrao(cfg: dict, chat_id: str, pedido: str,
             if texto_voz.strip():
                 pedido = f"{pedido}\n[audio transcrito: {texto_voz}]".strip()
 
+    teto_progresso = _max_progresso(cfg)
+
     def progresso(nome: str, resumo: str) -> None:
-        # O canal sem tela nao tem barra de atividade: o aviso vai para o chat.
-        if posicao["progresso"] < _MAX_PROGRESSO:
+        # O canal sem tela nao tem barra de atividade: o aviso pode ir para o chat.
+        # Padrao MUDO (0): o indicador "Digitando..." ja prova que o turno anda.
+        if posicao["progresso"] < teto_progresso:
             posicao["progresso"] += 1
             bot_mod.enviar(cfg, chat_id, t("tg.trabalhando", nome=str(nome)))
     posicao["progresso"] = 0
     indicador = _IndicadorDigitando(cfg, chat_id)
     indicador.abrir()          # o topo do chat mexe na hora que o pedido comeca
     indicador.manter()         # e continua mexendo enquanto o turno anda
+    # Canal sem tela: o historico persiste entre mensagens do chat (contexto).
+    cfg_chat = dict(cfg, canal_sem_tela=True)
     try:
-        return run_once(cfg, pedido, ask=ask, on_event=progresso,
+        return run_once(cfg_chat, pedido, ask=ask, on_event=progresso,
                         imagens=imagens or None)
     finally:
         indicador.fechar()     # acabou o turno: para de renovar (gateway ocioso)

@@ -1641,6 +1641,22 @@ AGENT = {
     # sessao e envelhece). Fica curta de proposito: entra no texto do usuario,
     # que ja muda a cada turno, entao nao custa cache de contexto no servidor.
     "agent.now_line": ("(AGORA: {quando})", "(NOW: {quando})", "(AHORA: {quando})"),
+    # Turno pelo Telegram/agendador: a resposta vai pro chat, nao pra pasta.
+    "agent.sem_tela": ("ESTES PEDIDO VEIO POR UM CANAL SEM TELA (chat do Telegram). "
+                       "A RESPOSTA final so sai no chat - NAO salve arquivos em "
+                       "~/Documentos por conta propria, NAO cite caminhos locais na "
+                       "resposta e NAO comente detalhes internos (PATH, venv, modulo): "
+                       "a pessoa ve so o texto e eventual audio/imagem que voce enviar.",
+                       "THIS REQUEST CAME FROM A SCREENLESS CHANNEL (Telegram chat). "
+                       "The final answer goes ONLY to the chat - do NOT save files to "
+                       "~/Documentos on your own, do NOT mention local paths in the "
+                       "answer and do NOT comment internal details (PATH, venv, module): "
+                       "the person only sees the text and any audio/image you send.",
+                       "ESTA PETICION VINO DE UN CANAL SIN PANTALLA (chat de Telegram). "
+                       "La respuesta final sale SOLO al chat - NO guardes archivos en "
+                       "~/Documentos por tu cuenta, NO menciones rutas locales y NO "
+                       "comentes detalles internos (PATH, venv, modulo): la persona solo "
+                       "ve el texto y el audio/imagen que envies."),
     # Memorias antigas que combinam com o pedido atual: vao na mesma linha do
     # pedido, para uma preferencia de semanas atras voltar quando o assunto surge.
     "agent.mem_block": ("(MEMORIAS QUE JA SEI E QUE COMBINAM COM O PEDIDO: {itens})",
@@ -3375,6 +3391,9 @@ APP = {
     "cmd.telegram.cancelar": ("cancelado: nada mudou no Telegram.",
                               "cancelled: nothing changed in Telegram.",
                               "cancelado: no cambio nada en Telegram."),
+    "tg.nova_ok": ("Conversa zerada. proximo pedido comeca do zero.",
+                   "Conversation reset. next request starts fresh.",
+                   "Conversacion reiniciada. la proxima peticion empieza de cero."),
     "tg.licenca.titulo": ("LICENCA PEDIDA PELO TELEGRAM",
                           "APPROVAL ASKED ON TELEGRAM",
                           "LICENCIA PEDIDA POR TELEGRAM"),
@@ -3453,6 +3472,10 @@ APP = {
     "tg.audio_indisponivel": ("ainda nao posso ouvir audio neste TEO (falta o ditado).",
                               "this TEO cannot listen to audio yet (dictation missing).",
                               "aun no puedo escuchar audio en este TEO (falta el dictado)."),
+    # Resposta em audio (TTS local Piper): falha vira aviso curto no chat.
+    "tg.voz_falhou": ("nao consegui gerar o audio da resposta.",
+                      "I could not generate the spoken reply.",
+                      "no pude generar el audio de la respuesta."),
     "tg.status.titulo": ("estado do canal", "channel status", "estado del canal"),
     "cmd.agenda.uso": ("esta tela nao tem menu numerado: use /schedule listar "
                        "para ver as rotinas e /schedule apagar <id> para tirar uma",

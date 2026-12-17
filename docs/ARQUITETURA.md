@@ -52,6 +52,10 @@ bgh/
    mais copias datadas (poda em 3) antes de sobrescrever a conversa.
 7. Historico salvo em `~/.bgh/session.json` (retoma na proxima abertura; o ultimo
    pedido salvo escolhe as memorias relevantes do prompt de abertura).
+   Cada CANAL pode ter a propria sessao: o env `BGH_SESSION_FILE`
+   troca o arquivo (o servico do Telegram usa `session-telegram.json`,
+   sem mistura com a tela). O chat segue contexto entre mensagens;
+   agendador continua isolado (cada execucao comeca do zero).
 
 ## Botao de parar (CTRL+C / ESC na tela fixa)
 

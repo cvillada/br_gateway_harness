@@ -401,6 +401,9 @@ Regras que valem aqui:
 - Trocar de codigo do TEO exige liga-lo de novo: use a opcao reiniciar do `/telegram`
   (`systemctl --user restart teo-telegram.service`). Sem isso o gateway continua
   rodando o codigo velho ate o proximo login.
+- A sessao do chat fica num arquivo proprio: o servico do Telegram define
+  `Environment=BGH_SESSION_FILE=~/.bgh/session-telegram.json`. Maquinas novas
+  precisam dessa linha no servico senao o chat compartilha a conversa da tela.
 - Uma janela le o bot por vez (o Telegram deixa so uma). Se aparecer "mais de uma janela
   esta lendo este bot", derrube a outra janela antes.
 - Sem janela aberta, nada perigoso roda: o pedido que precisa de licenca fica parado
@@ -582,7 +585,7 @@ Estado do usuario fica todo em `~/.bgh/` (config.json 600, memory.db, skills/, s
 ## Testes
 
 ```bash
-.venv/bin/python tests/test_smoke.py   # 1303 verificacoes offline (FakeLLM, sem rede)
+.venv/bin/python tests/test_smoke.py   # 1314 verificacoes offline (FakeLLM, sem rede)
 .venv/bin/python tests/test_app.py     # tela do navegador (socket/loopback)
 .venv/bin/python tests/test_rapido.py  # checagens de abertura em 0.3s
 ```

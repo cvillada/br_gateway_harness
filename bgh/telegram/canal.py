@@ -65,15 +65,51 @@ def ler_update(atualizacao: dict) -> tuple[str, str] | None:
     return (_normal(chat["id"]), texto)
 
 
-def anexo_da_mensagem(msg: dict) -> tuple[str, str]:
-    """(tipo, file_id) da foto ou voz da mensagem; ('', '') se so texto."""
-    from .anexos import tipo_do_update, file_id_de
+def anexo_da_mensagem(msg: dict) -> tuple[str, object]:
+    """(tipo, arquivo) da foto ou voz; ('', '') se so texto.
+
+    Foto devolve a LISTA de variantes (file_ids da melhor resolucao para a pior):
+    quando uma expira no servidor, o TEO tenta a proxima em vez de falhar calado.
+    Voz devolve um file_id unico.
+    """
+    from .anexos import tipo_do_update, file_ids_da_foto, file_id_de
 
     tipo = tipo_do_update(msg)
     if not tipo:
         return "", ""
+    if tipo == "foto":
+        ids = [fid for fid, _e in file_ids_da_foto(msg)]
+        return tipo, ids
     file_id, _ext = file_id_de(msg)
     return tipo, file_id
+
+
+_PEDIDO_AUDIO = (
+        # Portugues do Brasil
+        "em audio", "em áudio", "com audio", "fale a resposta", "fala a resposta", "manda audio", "mande audio", "envia audio",
+        "leia em voz", "lea la respuesta", "me manda em audio", "manda o audio",
+        "manda a audio", "mande o audio", "envie o audio", "audio da resposta",
+        "áudio da resposta", "por favor fale", "quer ouvir", "quiere escuchar", "quero ouvir",
+        "manda como audio", "envia como audio", "voz",
+        # Ingles
+        "in audio", "by voice", "read it out loud", "read aloud", "speak the answer",
+        "send voice", "voice message", "voice reply", "voice note", "audio response", "reply with voice",
+        "please speak", "talk to me",
+        # Espanhol
+        "en audio", "lee la respuesta", "habla la respuesta", "manda el audio",
+        "mandame el audio", "envia el audio", "respuesta en audio", "audio de la respuesta",
+        "por favor habla", "quiero escuchar"
+    )
+
+
+def pede_audio(pedido: str) -> bool:
+    """O pedido quer a resposta FALADA? Palavras-chave simples nos 3 idiomas.
+
+    Nao e parser de comando: e so uma checagem de intencao para o gateway mandar
+    a mesma resposta como VOZ depois do texto.
+    """
+    s = str(pedido or "").lower()
+    return any(f in s for f in _PEDIDO_AUDIO)
 
 
 def opcoes_de_licenca(allow_always: bool) -> tuple[list[str], list[str]]:
@@ -175,4 +211,20 @@ def resposta_de_comando(pedido: str) -> str | None:
         return ajuda_do_chat()
     if i18n.canon(primeiro) == "help":
         return ajuda_do_chat()
+    if i18n.canon(primeiro) == "new":
+        # /nova zera a conversa do chat (arquivando a anterior em ~/.bgh/sessoes/).
+        # O Agent exige (cfg, llm, gate): sem o gate ele nao nasce - e' por isso
+        # que a primeira versao falhava calada e o /nova nunca zerava.
+        try:
+            from bgh.agent import Agent as _Agent_mod
+            from bgh.approvals import Gate as _Gate_mod
+            from bgh.llm import LLM as _LLM_mod
+            from bgh.config import load_config as _load_cfg
+            cfg_zero = dict(_load_cfg())
+            cfg_zero["lang"] = "pt"
+            agent_tmp = _Agent_mod(cfg_zero, _LLM_mod(cfg_zero), _Gate_mod(cfg_zero, None))
+            agent_tmp.new_session()
+            return t("tg.nova_ok")
+        except Exception:
+            pass  # falha silenciosa: usuario nao precisa saber erro interno
     return None

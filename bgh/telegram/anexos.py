@@ -47,51 +47,88 @@ def tipo_do_update(msg: dict) -> str:
     return ""
 
 
+def file_ids_da_foto(msg: dict) -> list[tuple[str, str]]:
+    """Todas as variantes da foto, da MELHOR para a pior: [(file_id, ext)].
+
+    As variantes podem expirar em horas diferentes no servidor do Telegram;
+    quando a melhor devolve 404 no download, tenta a proximo - nunca falha calado.
+    """
+    fotos = msg.get("photo") or []
+    saida = []
+    for f in reversed(fotos):          # ultima = maior resolucao primeiro
+        fid = str((f or {}).get("file_id") or "")
+        if fid and all(fid != ja for ja, _ in saida):
+            saida.append((fid, ".jpg"))
+    return saida
+
+
 def file_id_de(msg: dict) -> tuple[str, str]:
     """(file_id, extensao esperada) da foto ou do audio. ('', '') se nao ha."""
     tipo = tipo_do_update(msg)
     if tipo == "foto":
-        # A maior variante (ultima da lista) e a melhor qualidade.
-        fotos = msg.get("photo") or []
-        maior = fotos[-1] if fotos else {}
-        return str(maior.get("file_id") or ""), ".jpg"
+        todos = file_ids_da_foto(msg)
+        return (todos[0] if todos else ("", ""))
     if tipo == "voz":
         voz = msg.get("voice") or msg.get("audio") or {}
         return str(voz.get("file_id") or ""), ".oga"
     return "", ""
 
 
-def baixar_arquivo(cfg: dict, file_id: str, extensao: str) -> tuple[Path | None, str]:
+def baixar_arquivo(cfg: dict, file_id, extensao: str) -> tuple[Path | None, str]:
     """Baixa o arquivo do Telegram para um temporario. (caminho, aviso).
 
-    Aviso vazio quando deu certo. Nunca lanca: falha de rede/devolucao vira texto.
+    file_id pode ser texto OU lista de candidatos (fotos: variantes da melhor
+    para a pior). Aviso vazio quando deu certo. Nunca lanca.
     """
     from ..i18n import t as _ti
 
-    if not file_id:
+    candidatos = [str(file_id)] if isinstance(file_id, str) and file_id \
+        else [str(f) for f in (file_id or []) if str(f)]
+    if not candidatos:
         return None, _ti("tg.anexo_sem_id")
-    try:
-        resposta = requests.post(_base(cfg) + "getFile", data={"file_id": file_id},
-                                 timeout=30)
-        resposta.raise_for_status()
-        corpo = resposta.json()
-    except Exception as exc:  # noqa: BLE001
-        return None, f"nao consegui pedir o arquivo ({str(exc)[:80]})"
-    if not corpo.get("ok"):
-        return None, "o Telegram recusou o arquivo"
-    caminho_raw = str((corpo.get("result") or {}).get("file_path") or "")
-    if not caminho_raw:
-        return None, "o Telegram nao disse onde esta o arquivo"
-    destino = Path(tempfile.mkstemp(prefix="tg_", suffix=extensao)[1])
-    try:
-        url = _base(cfg) + "download/" + caminho_raw
-        req = requests.get(url, timeout=60)
-        req.raise_for_status()
-        destino.write_bytes(req.content)
-    except Exception as exc:  # noqa: BLE001
-        destino.unlink(missing_ok=True)
-        return None, f"nao consegui baixar o arquivo ({str(exc)[:80]})"
-    return destino, ""
+    ultimo_codigo = ""
+    for fid in candidatos:
+        try:
+            resposta = requests.post(_base(cfg) + "getFile", data={"file_id": fid},
+                                     timeout=30)
+            resposta.raise_for_status()
+            corpo = resposta.json()
+        except Exception as exc:  # noqa: BLE001
+            # NUNCA embutir a URL aqui: ela contem a chave do bot.
+            resp = getattr(exc, "response", None)
+            ultimo_codigo = str(getattr(resp, "status_code", "") or "") \
+                or str(exc)[:40]
+            continue
+        if not corpo.get("ok"):
+            continue
+        caminho_raw = str((corpo.get("result") or {}).get("file_path") or "")
+        if not caminho_raw:
+            continue
+        # Diagnostico LOCAL (journal): o file_path sem a chave do bot.
+        print(f"[tg] getFile ok: file_path={caminho_raw!r} "
+              f"(file_id={str(fid)[:18]}..., size={(corpo.get('result') or {}).get('file_size')})",
+              flush=True)
+        destino = Path(tempfile.mkstemp(prefix="tg_", suffix=extensao)[1])
+        try:
+            # Formato OFICIAL do download (medido nesta maquina dia 17/12):
+            # https://api.telegram.org/file/bot<TOKEN>/<file_path>. O formato
+            # "bot<TOKEN>/download/<path>" devolve 404 mesmo com arquivo existente.
+            token = str(cfg.get("telegram_bot_token") or "").strip()
+            url = f"https://api.telegram.org/file/bot{token}/{caminho_raw}"
+            print(f"[tg] baixando {caminho_raw!r}...", flush=True)
+            req = requests.get(url, timeout=60)
+            print(f"[tg] resposta do servidor: HTTP {req.status_code}", flush=True)
+            req.raise_for_status()
+            destino.write_bytes(req.content)
+            return destino, ""
+        except Exception as exc:  # noqa: BLE001
+            destino.unlink(missing_ok=True)
+            resp = getattr(exc, "response", None)
+            ultimo_codigo = str(getattr(resp, "status_code", "") or "") \
+                or str(exc)[:40]
+            continue   # variante expirada: tenta a proxima resolucao
+    return None, (f"nao consegui baixar o arquivo "
+                  f"(erro {ultimo_codigo or 'de rede'})")
 
 
 def pcm_do_ogg(caminho: Path) -> bytes:

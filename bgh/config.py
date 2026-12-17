@@ -15,7 +15,10 @@ BGH_HOME = Path(os.environ.get("BGH_HOME", str(Path.home() / ".bgh")))
 CONFIG_PATH = BGH_HOME / "config.json"
 SKILLS_DIR = BGH_HOME / "skills"
 MEMORY_DB = BGH_HOME / "memory.db"
-SESSION_FILE = BGH_HOME / "session.json"
+# Sessao proprio por processo: o servico do Telegram define BGH_SESSION_FILE
+# e fala numa conversa SEPARADA da tela (sem mistura entre canais).
+_sess_env = os.environ.get("BGH_SESSION_FILE", "").strip()
+SESSION_FILE = Path(_sess_env) if _sess_env else BGH_HOME / "session.json"
 INPUT_HISTORY_FILE = BGH_HOME / "input_history.txt"
 SCRATCH_DIR = BGH_HOME / "scratch"
 # Conversas guardadas: /nova ARQUIVA a sessao atual aqui (em vez de apagar) e

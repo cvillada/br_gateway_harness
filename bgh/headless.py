@@ -37,14 +37,19 @@ def run_once(cfg: dict, pedido: str, llm=None, ask=None, on_event=None,
     from .agent import Agent, SESSION_FILE
     from .llm import LLM
 
-    # Preserva a conversa da tela: guarda, limpa para a conversa temporaria e
-    # devolve igual no fim (o turno do schedule/telegram nao contamina /nova).
+    # Canal sem tela (gateway do Telegram) vem com canal_sem_tela=True no cfg:
+    # NESSE caso o historico PERSISTE entre mensagens (contexto como TUI/webapp),
+    # sem backup/restaura. Os demais chamadores (tela, agendador) continuam isolados.
+    sem_backup = bool(cfg.get("canal_sem_tela", False))
     backup = None
-    if SESSION_FILE.exists():
+    if SESSION_FILE.exists() and not sem_backup:
         backup = SESSION_FILE.read_text(encoding="utf-8")
         SESSION_FILE.unlink()
     try:
         cfg_uso = dict(cfg)
+        # Canal sem tela (Telegram, agendador): marca para o agente saber que 
+        # a resposta so sai no chat e nao espalha arquivos nem detalhe tecnico.
+        cfg_uso["canal_sem_tela"] = True
         agent = Agent(cfg_uso, llm or LLM(cfg_uso),
                       Gate(cfg_uso, ask or ask_recusa), on_event=on_event)
         resposta = agent.run_turn(str(pedido or ""), imagens=imagens)
@@ -57,6 +62,11 @@ def run_once(cfg: dict, pedido: str, llm=None, ask=None, on_event=None,
         return str(resposta or "")
     finally:
         if backup is not None:
+            # Chamador isolado (tela/agendador): restaura a conversa da tela.
             SESSION_FILE.write_text(backup, encoding="utf-8")
-        elif SESSION_FILE.exists():
+        elif not sem_backup and SESSION_FILE.exists():
+            # Sem sessao previa e sem contexto persistente: limpa o rastro.
             SESSION_FILE.unlink()
+        # com sem_backup (canal Telegram): a sessao DO turno FICA guardada -
+        # e' o historico que a proxima mensagem do chat vai ler (contexto).
+

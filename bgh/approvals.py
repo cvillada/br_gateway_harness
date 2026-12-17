@@ -18,6 +18,7 @@ Por dentro continua o fluxo do Hermes: o/s/a/d, deny falha fechada.
 import ast
 import fnmatch
 import re
+from pathlib import Path
 
 from bgh import config as cfg_mod
 from bgh.i18n import t
@@ -189,10 +190,43 @@ def _hard_match(text: str) -> str | None:
     return None
 
 
+_TMP_PREFIXOS = ("/tmp/", "/var/tmp/")
+
+
+def _rm_eh_so_temporario(command: str) -> bool:
+    """True quando TODOS os alvos do rm no comando sao temporarios proprios.
+
+    Limpeza do proprio arquivo gerado (ex.: ogg do TTS em ~/.bgh/scratch ou
+    /tmp) NAO pede licenca: era ruido no chat - o Nei recebeu um menu de
+    'apagar pasta do sistema' para um simples rm de arquivo em /tmp (17/12).
+    O piso duro continua valendo sempre.
+    """
+    fragmentos = re.findall(r"\brm\s+(?:-[A-Za-z]+\s+)*([^;|&\n]+)", command)
+    if not fragmentos:
+        return False
+    home_bgh = str(Path.home() / ".bgh")
+    for frag in fragmentos:
+        tokens = [a.strip().strip("\"'") for a in frag.split()]
+        tokens = [a for a in tokens if a and not a.startswith("-")]
+        if not tokens:
+            return False
+        for alvo in tokens:
+            seguro = any(alvo.startswith(pfx) for pfx in _TMP_PREFIXOS) \
+                     or alvo.startswith(home_bgh + "/")
+            if not seguro:
+                return False
+    return True
+
+
 def dangerous_rules(command: str) -> list[tuple[str, str]]:
     """Retorna [(rule_key, trecho)] das regras que o comando toca."""
+    so_temporario = _rm_eh_so_temporario(command)
     hits = []
     for key, rx, _label in DANGEROUS_RULES:
+        # Remocao de temporario proprio (/tmp, ~/.bgh): nao e regra perigosa.
+        if so_temporario and key in ("recursive delete", "delete in root path",
+                                     "delete file"):
+            continue
         m = re.search(rx, command, re.IGNORECASE)
         if m:
             hits.append((key, m.group(0)[:60]))

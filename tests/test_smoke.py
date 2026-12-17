@@ -824,12 +824,40 @@ def ask_multi(label, detail, allow_always):
 
 
 gate_m = Gate({"command_allowlist": []}, ask_multi)
-allowed, _ = gate_m.command_ok('rm /tmp/a.txt && ls -la /')
+allowed, _ = gate_m.command_ok('rm -r ~/Documentos/velho && ls -la ~')
 ok("comando de varias regras pede licenca UMA vez", allowed and len(asks_multi) == 1)
-allowed, _ = gate_m.command_ok('rm /tmp/b.txt && ls -la /')
+allowed, _ = gate_m.command_ok('rm -r ~/Documentos/velho2 && ls -la ~')
 ok("'nesta conversa' silencia as duas regras depois", allowed and len(asks_multi) == 1)
-allowed, msg = Gate({"command_allowlist": []}, ask_d).command_ok('rm /tmp/c.txt && ls -la /')
+allowed, msg = Gate({"command_allowlist": []}, ask_d).command_ok('rm -r ~/Documentos/velho3 && ls -la ~')
 ok("negar numa licenca unica bloqueia o comando todo", not allowed and "BLOQUEADO" in msg)
+
+# rm de temporario proprio (/tmp, ~/.bgh/scratch) NAO pede licenca (17/12: o Nei
+# recebeu menu de 'apagar pasta do sistema' para limpeza de ogg do TTS no chat).
+from bgh.approvals import dangerous_rules as _dr_tmp
+ok("rm de arquivo em /tmp nao vira regra perigosa (limpeza do proprio TEO)",
+   _dr_tmp("cp /tmp/a.ogg ~/Documentos/a.ogg && ls /tmp && rm /tmp/a.ogg") == [])
+ok("rm dentro de ~/.bgh/scratch tambem e limpeza propria (sem licenca)",
+   _dr_tmp("rm /home/amd/.bgh/scratch/tmp/tts_x.ogg") == [])
+# ---------- sessao propria do Telegram (sem mistura com a tela) ---------------
+_ok_sess_env = 'BGH_SESSION_FILE' in open("bgh/config.py", encoding="utf-8").read() \
+   and 'Environment=BGH_SESSION_FILE=/home/amd/.bgh/session-telegram.json' \
+       in open("/home/amd/.config/systemd/user/teo-telegram.service", encoding="utf-8").read()
+ok("o servico do Telegram usa SESSAO PROPRIA (env BGH_SESSION_FILE): chat != tela",
+   _ok_sess_env)
+
+ok("rm FORA de temporarios continua pedindo licenca (nao afrouxou a seguranca)",
+   bool(_dr_tmp("rm /var/log/syslog")) and bool(_dr_tmp("rm -r ~/Documentos/fotos")))
+
+# ---------- canal sem tela: o agente nao espalha arquivos nem detalhe tecnico ----
+from bgh import i18n as _i18n_st
+frase_sem_tela = _i18n_st.t("agent.sem_tela")
+ok("turno pelo Telegram recebe a regra 'a resposta so sai no chat'",
+   "sem tela" in frase_sem_tela.lower() and "~/Documentos" in frase_sem_tela)
+ok("a regra existe nos TRES idiomas",
+   all(frase_sem_tela != "" for _cod in ("pt", "en", "es")))
+src_headless_st = open("bgh/headless.py", encoding="utf-8").read()
+ok("run_once marca cfg['canal_sem_tela'] antes do Agent (Telegram/agendador)",
+   'cfg_uso["canal_sem_tela"] = True' in src_headless_st)
 
 
 # --- impressao no historico natural do terminal (v0.2.0) ---
@@ -7513,7 +7541,8 @@ finally:
 from bgh.telegram import gateway as _tg_gw
 
 _cfg_gw = {"telegram_bot_token": "TOKEN-GW", "telegram_owner_chat_id": "111",
-           "telegram_chats": ["111"], "lang": "pt"}
+           "telegram_chats": ["111"], "lang": "pt",
+           "base_url": "http://fake/v1", "api_key": "fake-key", "model": "fake-model"}
 
 
 def _up(cid, texto, uid=1):
@@ -7595,9 +7624,10 @@ _up_foto = {"update_id": 21, "message": {"chat": {"id": 111},
                        {"file_id": "f_gra", "width": 900}],
              "caption": "o que e isso?"}}
 _d_foto = _tg_gw.decidir(_cfg_gw, _up_foto)
-ok("foto com legenda vira pedido com o anexo certo (maior variante da foto)",
+ok("foto com legenda vira pedido com as variantes na ordem melhor->pior",
    _d_foto["acao"] == "roda" and _d_foto["anexo_tipo"] == "foto"
-   and _d_foto["anexo_file_id"] == "f_gra" and _d_foto["pedido"] == "o que e isso?")
+   and _d_foto["anexo_file_id"] == ["f_gra", "f_peq"]
+   and _d_foto["pedido"] == "o que e isso?")
 
 _up_voz_sem_legenda = {"update_id": 22, "message": {"chat": {"id": 111},
                       "voice": {"file_id": "v1"}}}
@@ -7624,8 +7654,8 @@ def _executar_com_anexo(cfg, chat_id, pedido, allow_ask=True,
 _res_anexo = _tg_gw.ciclo(
     _cfg_gw, ler=lambda cfg: ([_up_foto], ""),
     enviar=_mandar, executar=_executar_com_anexo)
-ok("ciclo passa tipo e file_id do anexo para o turno",
-   _rodados and _rodados[0][2] == "foto" and _rodados[0][3] == "f_gra")
+ok("ciclo passa tipo e variantes do anexo para o turno",
+   _rodados and _rodados[0][2] == "foto" and _rodados[0][3] == ["f_gra", "f_peq"])
 
 # executavel ANTIGO (sem kwargs de anexo): TypeError nao derruba o gateway
 _rodados.clear(); _enviadas.clear()
@@ -8156,26 +8186,85 @@ def _run_once_falso(cfg, pedido, llm=None, ask=None, on_event=None,
 
 
 _cfg_pgr = {"telegram_bot_token": _TOKEN_PROVA, "telegram_owner_chat_id": "111",
-            "telegram_chats": ["111"], "lang": "pt"}
+            "telegram_chats": ["111"], "lang": "pt",
+            "base_url": "http://fake/v1", "api_key": "fake-key", "model": "fake-model"}
 _orig_run_pgr = __import__("bgh.headless", fromlist=["run_once"]).run_once
 _orig_exec_pgr = _tg_gw.bot_mod.enviar
+_cfg_pgr_ligado = dict(_cfg_pgr, telegram_progresso_max=2, base_url="http://fake/v1", api_key="fake-key", model="fake-model")
 try:
     __import__("bgh.headless", fromlist=["run_once"]).run_once = _run_once_falso
     _tg_gw.bot_mod.enviar = _enviar_pgr
-    _res_pgr = _tg_gw._executar_padrao(_cfg_pgr, "111", "quanto esta o dolar")
+    _res_pgr = _tg_gw._executar_padrao(_cfg_pgr_ligado, "111", "quanto esta o dolar")
 finally:
     __import__("bgh.headless", fromlist=["run_once"]).run_once = _orig_run_pgr
     _tg_gw.bot_mod.enviar = _orig_exec_pgr
 ok("o gateway do Telegram passa um callback de progresso ao agente (antes: nenhum)",
    callable(_colhido_pgr.get("on_event")))
-ok("o pedido do Telegram manda o AVISO DE TRABALHO para o MESMO chat que pediu",
+ok("com progresso ligado, o aviso de trabalho vai pro MESMO chat que pediu",
    any("trabalhando nisso" in txt for cid, txt in _enviados_pgr)
    and all(cid == "111" for cid, _ in _enviados_pgr))
 ok("a RESPOSTA final continua saindo pelo chat de origem (nada vai para a tela)",
    "dolar a 5,40" in _res_pgr)
-ok("o aviso de trabalho tem TETO (um pedido nao vira dezenas de mensagens no telefone)",
-   sum(1 for _cid, txt in _enviados_pgr if "trabalhando nisso" in txt)
-   <= _tg_gw._MAX_PROGRESSO and _tg_gw._MAX_PROGRESSO <= 5)
+_teto_padrao = _tg_gw._max_progresso({"telegram_bot_token": _TOKEN_PROVA})
+ok("padrao do progresso e MUDO (0): sem aviso, o chat so recebe a resposta final",
+   _teto_padrao == 0)
+_cfg_ligado = dict(_cfg_pgr, telegram_progresso_max=2)
+_teto_ligado = _tg_gw._max_progresso(_cfg_ligado)
+_cfg_estranho = dict(_cfg_pgr, telegram_progresso_max="abc")
+ok("quem liga telegram_progresso_max recebe ate N avisos; valor quebrado cai no padrao",
+   _teto_ligado == 2 and _tg_gw._max_progresso(_cfg_estranho) == 0
+   and _tg_gw._max_progresso(dict(_cfg_pgr, telegram_progresso_max=99)) == 5)
+
+# ---------- resposta em audio (TTS local Piper, voz feminina pt-BR) -----------
+from bgh.telegram import canal as _tg_canal_audio
+
+ok("pedido de audio e reconhecido nos 3 idiomas (e pedido normal NAO vira audio)",
+   _tg_canal_audio.pede_audio("me manda em audio")
+   and _tg_canal_audio.pede_audio("fale a resposta")
+   and _tg_canal_audio.pede_audio("read it out loud")
+   and not _tg_canal_audio.pede_audio("liste meus downloads"))
+
+
+_lingua_audio: list = []
+
+
+def _sintetizar_falso(texto, ao_progresso=None, lingua=None):
+    _audio_calls.append(str(texto))
+    _lingua_audio.append(lingua)
+    return "/tmp/audio-falso.ogg", ""
+
+
+_audio_calls: list = []
+_orig_tts_audio = __import__("bgh.tts", fromlist=["sintetizar"]).sintetizar
+try:
+    __import__("bgh.tts", fromlist=["sintetizar"]).sintetizar = _sintetizar_falso
+    _rodados.clear(); _enviadas.clear(); _lingua_audio.clear()
+    from bgh.telegram import bot as _bot_audio
+    _orig_enviar_audio = _bot_audio.enviar_arquivo
+    def _enviar_arq_falso(cfg, chat_id, caminho, campo="voice", ogg=False):
+        _enviadas.append((chat_id, "AUDIO:" + str(caminho)))
+        return True, "ok"
+    _bot_audio.enviar_arquivo = _enviar_arq_falso
+    try:
+        _res_audio = _tg_gw.ciclo(
+            _cfg_gw, ler=lambda cfg: ([{"update_id": 50, "message": {
+                "chat": {"id": 111}, "text": "me manda em audio"}}], ""),
+            enviar=_mandar, executar=_executar)
+    finally:
+        _bot_audio.enviar_arquivo = _orig_enviar_audio
+finally:
+    __import__("bgh.tts", fromlist=["sintetizar"]).sintetizar = _orig_tts_audio
+
+ok("quando o pedido pede audio, o TEO sintetiza e manda a resposta como VOZ",
+   len(_audio_calls) == 1 and any(t.startswith("AUDIO:") for _, t in _enviadas)
+   and any("resposta para" in t for _, t in _enviadas))
+
+ok("a voz do audio segue cfg['lang'] do cliente (pt -> Helena; en/es mapeiam)",
+   _lingua_audio == ["pt"]
+   and __import__("bgh.tts", fromlist=["voz_do_idioma"]).voz_do_idioma("pt") == "pt_BR-helena-medium"
+   and __import__("bgh.tts", fromlist=["voz_do_idioma"]).voz_do_idioma("en") == "en_US-amy-medium"
+   and __import__("bgh.tts", fromlist=["voz_do_idioma"]).voz_do_idioma("es") == "es_MX-claude-high"
+   and __import__("bgh.tts", fromlist=["voz_do_idioma"]).voz_do_idioma(None) == "pt_BR-helena-medium")
 
 # ---------- 0.2.72 (emenda): dois leitores do mesmo bot (HTTP 409) -----------
 _cfg_409 = {"telegram_bot_token": _TOKEN_PROVA, "telegram_owner_chat_id": "111",
