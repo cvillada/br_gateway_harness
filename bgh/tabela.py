@@ -104,7 +104,33 @@ def _vertical(cabecalho, corpo: list) -> list:
     return saida
 
 
-def montar(linhas: list, largura=None) -> list:
+_ROTULO_REGISTRO = "Registro"  # cada linha da tabela vira um registro numerado
+
+
+def _montar_vertical(cabecalho, corpo: list) -> list:
+    """Registro por registro (Telegram e afins): cada linha vira 'Nome:' com campos.
+
+    A fonte do Telegram tem largura variavel, entao a caixa ASCII nunca alinha la;
+    o formato vertical le bem em qualquer celular. Cada registro sai numerado
+    ('Perfil 1:') para nao virar uma lista de pares soltos.
+    """
+    saida: list = []
+    for n, cols in enumerate(corpo, start=1):
+        if n > 1:
+            saida.append("")
+        saida_rotulo = f"{_ROTULO_REGISTRO} {n}:"
+        saida.append(saida_rotulo)
+        for j, texto in enumerate(cols):
+            nome_coluna = ""
+            if cabecalho and j < len(cabecalho) and cabecalho[j]:
+                nome_coluna = cabecalho[j]
+            else:
+                nome_coluna = "coluna " + str(j + 1)
+            saida.append(f"- {nome_coluna}: {texto}")
+    return saida
+
+
+def montar(linhas: list, largura=None, vertical=False) -> list:
     """Linhas de tabela do modelo -> linhas da caixa ASCII (largura opcional)."""
     grade = [celulas(l) for l in linhas]
     cabecalho = None
@@ -114,6 +140,8 @@ def montar(linhas: list, largura=None) -> list:
     colunas = max([len(c) for c in grade] + ([len(cabecalho)] if cabecalho else [1]))
     if colunas < 2:
         return list(linhas)   # uma coluna so nao e tabela: texto original
+    if vertical:
+        return _montar_vertical(cabecalho, grade)
     larguras = [0] * colunas
     for cols in grade + ([cabecalho] if cabecalho else []):
         for i in range(colunas):
@@ -143,7 +171,8 @@ class FiltroTabela:
     desaparecia.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, vertical: bool = False) -> None:
+        self.vertical = bool(vertical)
         self.linha = ""
         self.rows: list = []
 
@@ -152,7 +181,8 @@ class FiltroTabela:
             return
         linhas, self.rows = self.rows, []
         # Uma linha so com "|" nao e tabela: volta como veio.
-        prontas = montar(linhas, largura) if len(linhas) >= 2 else list(linhas)
+        prontas = montar(linhas, largura, vertical=self.vertical) \
+            if len(linhas) >= 2 else list(linhas)
         for pronta in prontas:
             saida.append(pronta)
             saida.append("\n")
@@ -189,7 +219,11 @@ class FiltroTabela:
         return "".join(saida)
 
 
-def preparar(texto: str, largura=None) -> str:
-    """Texto fechado (fora do streaming): tabelas viram caixa de uma vez."""
-    filtro = FiltroTabela()
+def preparar(texto: str, largura=None, vertical: bool = False) -> str:
+    """Texto fechado (fora do streaming): tabelas viram caixa de uma vez.
+
+    vertical=True desenha registro por registro (canal sem fonte monoespacada,
+    como o Telegram), onde a caixa ASCII nunca alinhar.
+    """
+    filtro = FiltroTabela(vertical=vertical)
     return filtro.feed(texto, largura) + filtro.flush(largura)

@@ -1,3 +1,17 @@
+## 0.2.77
+
+Tabela no Telegram deixa de chegar crua. O gateway roda o turno pelo headless
+(sem tela), que pulava a conversao de tabelas do core: os pipes e tracos do modelo
+iam direto para o chat, desalinhados (relato do dono dia 16/12). A fonte do
+Telegram tem largura variavel, entao caixa ASCII nunca alinha la - nem no TUI nem
+via terminal do celular. Agora o canal sem tela converte cada tabela com
+`preparar(vertical=True)`: um registro por linha ('Registro N:' + '- coluna: valor'),
+legivel em qualquer aparelho. TUI e webapp seguem iguais (caixa ASCII e grade HTML).
+
+- `tabela.py`: `montar(..., vertical=False)` e `_montar_vertical`; `FiltroTabela(vertical=...)`.
+- `headless.run_once`: prepara a resposta final em modo vertical (falha no desenho nao perde a resposta).
+- Suite 1297 -> 1299+ (test_rapido ganhou as verificacoes da tabela vertical); test_app 191; tudo verde.
+
 ## 0.2.76
 
 O Windows deixa de oferecer o `TEO.exe` e a instalacao passa a ser suave para quem

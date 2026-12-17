@@ -31,6 +31,7 @@ def run_once(cfg: dict, pedido: str, llm=None, ask=None, on_event=None) -> str:
     allow_always) -> "o"/"s"/"a"/"d"; sem ela nada perigoso roda.
     on_event: callback(nome_ferramenta, resumo) para o canal mostrar progresso.
     """
+    from . import tabela as _tabela_mod
     from .agent import Agent, SESSION_FILE
     from .llm import LLM
 
@@ -45,6 +46,12 @@ def run_once(cfg: dict, pedido: str, llm=None, ask=None, on_event=None) -> str:
         agent = Agent(cfg_uso, llm or LLM(cfg_uso),
                       Gate(cfg_uso, ask or ask_recusa), on_event=on_event)
         resposta = agent.run_turn(str(pedido or ""))
+        # Canal sem tela (Telegram, agendador) nao tem fonte monoespacada:
+        # caixa ASCII nunca alinha la. Tabelas viram registro por registro.
+        try:
+            resposta = _tabela_mod.preparar(str(resposta or ""), vertical=True)
+        except Exception:  # noqa: BLE001 - falha no desenho nao perde a resposta
+            pass
         return str(resposta or "")
     finally:
         if backup is not None:

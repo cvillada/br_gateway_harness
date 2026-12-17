@@ -133,6 +133,27 @@ ok("ajuda lista /modelo e /provedor unificados (sem os antigos duplicados)",
 ok("ajuda ensina o /temperatura",
    any(c.startswith("/temperatura") for c in _comandos))
 
+# ---------- tabela no canal sem tela (Telegram): vertical, nunca crua ---------
+from bgh.tabela import preparar as _preparar_tab, linha_de_tabela as _eh_linha
+
+_md_perfis = ("Outros perfis salvos:\n"
+              "| perfil | tipo | modelo |\n"
+              "|---|---|---|\n"
+              "| deepseek | api | deepseek-flash |\n"
+              "| outro | custom | qwen3.8-flash-x |")
+_pronto_caixa = _preparar_tab(_md_perfis)            # TUI-like: caixa ASCII
+_pronto_vert = _preparar_tab(_md_perfis, vertical=True)  # Telegram
+ok("tabela vira caixa ASCII quando ha largura/natural",
+   any(l.startswith("+") for l in _pronto_caixa.splitlines()))
+ok("telegram recebe registro por registro, sem nenhum pipe de tabela",
+   not any(_eh_linha(l) or l.strip().startswith("|") for l in _pronto_vert.splitlines())
+   and "Registro 1:" in _pronto_vert)
+ok("vertical traz os campos de cada registro com o nome da coluna",
+   "- perfil: deepseek" in _pronto_vert and "- modelo: qwen3.8-flash-x" in _pronto_vert
+   and "Registro 2:" in _pronto_vert)
+ok("texto sem tabela nao e tocado pelo modo vertical",
+   _preparar_tab("so texto, sem tabela", vertical=True).strip() == "so texto, sem tabela")
+
 # ---------- resultado ------------------------------------------------------------
 dt = time.time() - t0
 _sh.rmtree(TMP, ignore_errors=True)
