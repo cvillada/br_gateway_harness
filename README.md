@@ -582,7 +582,7 @@ Estado do usuario fica todo em `~/.bgh/` (config.json 600, memory.db, skills/, s
 ## Testes
 
 ```bash
-.venv/bin/python tests/test_smoke.py   # 1294 verificacoes offline (FakeLLM, sem rede)
+.venv/bin/python tests/test_smoke.py   # 1297 verificacoes offline (FakeLLM, sem rede)
 .venv/bin/python tests/test_app.py     # tela do navegador (socket/loopback)
 .venv/bin/python tests/test_rapido.py  # checagens de abertura em 0.3s
 ```
