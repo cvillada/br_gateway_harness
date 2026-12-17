@@ -211,8 +211,11 @@ def _rm_eh_so_temporario(command: str) -> bool:
         if not tokens:
             return False
         for alvo in tokens:
+            # No Windows o caminho usa barra invertida (C:\Users\...): conferir
+            # os dois formatos para nao pedir licenca a mais la.
             seguro = any(alvo.startswith(pfx) for pfx in _TMP_PREFIXOS) \
-                     or alvo.startswith(home_bgh + "/")
+                     or alvo.startswith(home_bgh + "/") \
+                     or alvo.startswith(home_bgh + chr(92))
             if not seguro:
                 return False
     return True
