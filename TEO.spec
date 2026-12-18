@@ -21,7 +21,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=['piper_tts', 'onnxruntime', 'numpy'],
     noarchive=False,
     optimize=0,
 )
