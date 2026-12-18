@@ -1961,8 +1961,16 @@ class ChatCore:
         if not pedido:
             self.sink.line(t("cmd.agenda.sem_pedido"), style="yellow")
             return
-        resposta_horario = self.sink.ask_line(t("cmd.agenda.q.quando"))
-        intervalo = i18n.intervalo_from_answer(resposta_horario)
+        # Frequencia com a LISTA impressa antes de perguntar (1 a 10): a pessoa
+        # nunca precisa saber de cor os intervalos. Deliberadamente NAO e o menu
+        # numerado de ask_choice: la o ENTER sozinho escolheria [1] = "1 minuto"
+        # e criaria uma rotina de minuto em minuto por engano. Aqui ENTER vira aviso.
+        opcoes_freq = i18n.intervalo_opcoes()
+        self.sink.line(t("cmd.agenda.q.quando_titulo"), style="dim")
+        for n_freq, rotulo in enumerate(opcoes_freq, start=1):
+            self.sink.line(f"  [{n_freq}] {rotulo}", style="dim")
+        intervalo = i18n.intervalo_from_answer(
+            self.sink.ask_line(t("cmd.agenda.q.quando")))
         if intervalo is None:
             self.sink.line(t("cmd.agenda.ruim"), style="yellow")
             return
@@ -2102,6 +2110,9 @@ class ChatCore:
             self.sink.line(t("cmd.telegram.chat_bot_novo") if not erro_leitura
                            else t("cmd.telegram.chat_nao_achou", erro=erro_leitura),
                            style="yellow")
+            # O numero do chat e o unico dado que a pessoa nao tem de cor: o guia
+            # sai uma vez, com os bots que devolvem o id em texto.
+            self.sink.line(t("cmd.telegram.guia_chat_id"), style="dim")
             chat_dono = str(self.sink.ask_line(t("cmd.telegram.q.chat")) or "").strip()
         if not chat_dono:
             # Sem dono o bot fica mudo: avisamos em vez de deixar fingir que funciona.

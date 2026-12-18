@@ -7,6 +7,7 @@ BGH_HOME aponta para uma pasta temporaria ANTES de importar o pacote.
 import inspect
 import json
 import os
+import re
 import sys
 import tempfile
 import types
@@ -7288,6 +7289,62 @@ try:
 finally:
     _ins2c.instalar = _orig_inst2c
     _ins2c.derrubar = _orig_derr2c
+
+# ---------- 0.2.80: a frequencia sai LISTADA (1 a 10) antes de perguntar -------
+_ok_freq = _i18n316.intervalo_opcoes()
+ok("o menu de frequencia tem os 10 horarios, na ordem dos numeros",
+   len(_ok_freq) == 10 and _ok_freq[0].startswith("1 minuto")
+   and _ok_freq[9].startswith("1 vez por dia"))
+
+_ag2c._save([])
+core_g, sink_g = _core_agenda(["1", "gerar relatorio do dia", "10", "07:00"])
+core_g.submit("/schedule")
+_linhas_freq = [l for l in sink_g.lines
+                if re.match(r"^\[\d+\] \d", l.strip())]
+ok("/schedule criar imprime as 10 frequencias numeradas antes de perguntar",
+   len(_linhas_freq) == 10)
+ok("o numero escolhido ([10]) grava 1x/dia com a hora no formato HH:MM",
+   len(_ag2c.listar()) == 1 and _ag2c.listar()[0]["intervalo"] == "1x/dia"
+   and _ag2c.listar()[0]["hora"] == "07:00")
+ok("a pergunta da hora mostra o formato com EXEMPLO (07:00 ou 21:00)",
+   "HH:MM" in _i18n316.t("cmd.agenda.q.hora")
+   and "07:00" in _i18n316.t("cmd.agenda.q.hora")
+   and "21:00" in _i18n316.t("cmd.agenda.q.hora"))
+
+_ag2c._save([])
+core_ei, sink_ei = _core_agenda(["1", "olhar a temperatura", ""])
+core_ei.submit("/schedule")
+ok("ENTER sozinho na frequencia NUNCA cria rotina de 1 minuto (vira aviso)",
+   _ag2c.listar() == [] and any("nao esta na lista" in l for l in sink_ei.lines))
+
+_ag2c._save([])
+core_h, sink_h = _core_agenda(["1", "qualquer coisa", "99"])
+core_h.submit("/schedule")
+ok("numero fora da lista continua sem inventar rotina", _ag2c.listar() == [])
+ok("e a pessoa recebe a LISTA das 10 frequencias junto do aviso",
+   sum(1 for l in sink_h.lines if re.match(r"^\[\d+\] \d", l.strip())) == 10)
+
+# ---------- 0.2.80: /telegram guiado - como pegar a chave e o numero do chat ----
+_txt_token = _i18n316.t("cmd.telegram.q.token")
+ok("a pergunta da chave ensina o passo a passo do @BotFather (/newbot ate colar)",
+   all(s in _txt_token for s in ("/newbot", "Token", "@BotFather"))
+   and any(ln.strip().startswith(("1.", "2.", "3.", "4.")) for ln in _txt_token.splitlines()))
+ok("quem ja tem o bot recebe o atalho /token (na e obrigado a criar outro)",
+   "/token" in _txt_token)
+_guia = _i18n316.t("cmd.telegram.guia_chat_id")
+ok("o fallback do chat_id ensina onde o numero aparece (RawDataBot, campo id)",
+   all(s in _guia for s in ("@RawDataBot", "@userinfobot", "/start", "id"))
+   and "{" in _guia)
+ok("o guia avisa que em grupo/canal o numero vem negativo",
+   "-100" in _guia)
+_ok_tg_core = (_RAIZ316 / "bgh" / "chat_core.py").read_text(encoding="utf-8")
+ok("o guia sai junto do pedido do numero (uma vez, no caminho que falhou)",
+   't("cmd.telegram.guia_chat_id")' in _ok_tg_core)
+for _idioma in (0, 1, 2):
+    _tk = _i18n316.TEXTS["cmd.telegram.q.token"][_idioma]
+    _gg = _i18n316.TEXTS["cmd.telegram.guia_chat_id"][_idioma]
+    ok(f"o guia da chave e do chat existe nos tres idiomas ({_idioma})",
+       "/newbot" in _tk and "RawDataBot" in _gg)
 
 # 7) o comando esta na ajuda nos tres idiomas e no roteador de grupos
 ok("a ajuda anuncia /schedule nos tres idiomas",

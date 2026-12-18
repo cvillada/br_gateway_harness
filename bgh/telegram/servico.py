@@ -78,6 +78,11 @@ def _unit_conteudo() -> str:
         # desta pasta. Sem WorkingDirectory o systemd acorda em ~ e da
         # "No module named 'bgh" - medido nesta maquina em 16/12/2026.
         "WorkingDirectory=" + _pasta_do_modulo(),
+        # Sessao propria do canal Telegram: sem esta linha o chat divide o
+        # mesmo arquivo de conversa com a tela (e um /nova apagaria os dois).
+        # Path.home() porque no CI o usuario e runner, nao amd.
+        "Environment=BGH_SESSION_FILE=" + str(
+            Path.home() / ".bgh" / "session-telegram.json"),
         "Restart=always",
         "RestartSec=15",
         "KillSignal=SIGTERM",

@@ -3229,10 +3229,15 @@ APP = {
                             "request exactly as you would type it here)",
                             "que debe ejecutar el TEO en esta rutina? escribe la "
                             "orden tal como la escribirias aqui"),
-    "cmd.agenda.q.quando": ("com que frequencia?", "how often?",
-                            "con que frecuencia?"),
-    "cmd.agenda.q.hora": ("a que hora? (formato 04:30)", "at what time? (04:30)",
-                          "a que hora? (formato 04:30)"),
+    "cmd.agenda.q.quando_titulo": ("frequencias possiveis (escolha pelo numero):",
+                                    "possible frequencies (pick by number):",
+                                    "frecuencias posibles (elija por numero):"),
+    "cmd.agenda.q.quando": ("digite o NUMERO da frequencia (1 a 10)",
+                            "type the NUMBER of the frequency (1 to 10)",
+                            "escriba el NUMERO de la frecuencia (1 a 10)"),
+    "cmd.agenda.q.hora": ("a que hora? formato HH:MM, exemplo 07:00 ou 21:00",
+                          "at what time? format HH:MM, example 07:00 or 21:00",
+                          "a que hora? formato HH:MM, ejemplo 07:00 o 21:00"),
     "cmd.agenda.cancelar": ("cancelar (nao mudar nada)", "cancel (change nothing)",
                             "cancelar (no cambiar nada)"),
     "cmd.agenda.criada": ("rotina marcada: {quando} - {pedido} ({detalhe})",
@@ -3292,11 +3297,47 @@ APP = {
                                    "el gateway no esta instalado en esta maquina: "
                                    "elige configurar para encenderlo"),
     "cmd.telegram.q.token": ("cole aqui a chave que o @BotFather entregou "
-                             "(ela fica guardada so para o seu usuario)",
+                             "(ela fica guardada so para o seu usuario)\n"
+                             "Como conseguir, passo a passo:\n"
+                             "  1. Abra o Telegram e busque por @BotFather "
+                             "(tem o logo de verificacao).\n"
+                             "  2. Mande /newbot e siga as perguntas: primeiro o "
+                             "NOME do bot, depois o USUARIO, que tem que terminar "
+                             "em bot (ex.: meu_teo_bot).\n"
+                             "  3. O BotFather responde com uma linha Token e um "
+                             "codigo longo, com dois pontos no meio "
+                             "(ex.: 123456789:AAH...mais 30 letras).\n"
+                             "  4. Copie esse codigo INTEIRO, sem espaco e sem "
+                             "cortar no dois pontos, e cole aqui.\n"
+                             "  Se voce ja tem o bot criado, pule ao passo 3: "
+                             "mande /token para o @BotFather escolher o bot.",
                              "paste here the key the @BotFather gave you (it is "
-                             "stored readable only by your user)",
+                             "stored readable only by your user)\n"
+                             "How to get it, step by step:\n"
+                             "  1. Open Telegram and search @BotFather (verified "
+                             "logo).\n"
+                             "  2. Send /newbot and answer: first the bot NAME, "
+                             "then the USERNAME, which must end in bot "
+                             "(e.g. my_teo_bot).\n"
+                             "  3. BotFather replies with a Token line and a long "
+                             "code with a colon in the middle "
+                             "(e.g. 123456789:AAH...plus 30 letters).\n"
+                             "  4. Copy that code COMPLETELY, no spaces, cutting "
+                             "nothing, and paste it here.\n"
+                             "  If the bot already exists, jump to step 3: send "
+                             "/token to @BotFather and pick the bot.",
                              "pegue aqui la llave que le dio @BotFather (queda "
-                             "guardada legible solo por su usuario)"),
+                             "guardada legible solo por su usuario)\n"
+                             "Como conseguirla, paso a paso:\n"
+                             "  1. Abra Telegram y busque @BotFather (logo "
+                             "verificado).\n"
+                             "  2. Envie /newbot y responda: primero el NOMBRE, "
+                             "despues el USUARIO, que debe terminar en bot "
+                             "(ej. mi_teo_bot).\n"
+                             "  3. BotFather responde con una linea Token y un "
+                             "codigo largo con dos puntos "
+                             "(ej. 123456789:AAH...mas 30 letras).\n"
+                             "  4. Copie ese codigo ENTERO, sin espacios, y peguelo aqui."),
     "cmd.telegram.q.chat": ("agora abra o bot no seu telefone e mande /start. "
                             "Depois me diga o NUMERO do seu chat (aparece na lista "
                             "que eu vou mostrar)",
@@ -3337,6 +3378,35 @@ APP = {
                                     "aun no encuentro ningun chat ({erro}) - abra el "
                                     "bot en su telefono, envie /start y escriba el "
                                     "numero si aparece"),
+    "cmd.telegram.guia_chat_id": ("Se voce nao sabe o NUMERO do seu chat, descubra assim:\n"
+                                  "  1. No Telegram, busque @RawDataBot (ou "
+                                  "@userinfobot, que e mais simples).\n"
+                                  "  2. Abra a conversa com ele e mande /start "
+                                  "(ou qualquer mensagem).\n"
+                                  "  3. Ele devolve um texto em pedacos (JSON). "
+                                  "Procure a parte chat ou from e o campo id: o "
+                                  "numero ali e o seu chat_id "
+                                  "(ex.: \"from\":{\"id\":1011818704}).\n"
+                                  "  4. Copie so o NUMERO e cole aqui. Em grupo ou "
+                                  "canal o numero vem negativo "
+                                  "(ex.: -1001234567890).",
+                                  "If you do not know the NUMBER of your chat:\n"
+                                  "  1. In Telegram, search @RawDataBot (or "
+                                  "@userinfobot, simpler).\n"
+                                  "  2. Open that chat and send /start (or any "
+                                  "message).\n"
+                                  "  3. It answers with a JSON-like text. Look for "
+                                  "chat or from and the field id: that number is "
+                                  "your chat_id (e.g. \"from\":{\"id\":1011818704}).\n"
+                                  "  4. Copy ONLY the NUMBER and paste it here. For "
+                                  "a group or channel it is negative "
+                                  "(e.g. -1001234567890).",
+                                  "Si no sabe el NUMERO de su chat:\n"
+                                  "  1. Busque @RawDataBot (o @userinfobot).\n"
+                                  "  2. Abra la conversacion y envie /start.\n"
+                                  "  3. Responde un texto tipo JSON: busque chat o "
+                                  "from y el campo id; ese numero es su chat_id.\n"
+                                  "  4. Copie solo el NUMERO y peguelo aqui."),
     "cmd.telegram.q.qual": ("mais de um chat falou com o bot: qual deles e o seu?",
                             "more than one chat talked to the bot: which one is yours?",
                             "mas de un chat hablo con el bot: cual es el suyo?"),
@@ -3778,6 +3848,7 @@ def intervalo_opcoes() -> list[str]:
     """Os horarios como a tela os mostra, na ordem dos numeros do menu."""
     i = lang_index()
     return [INTERVALO_LABELS[token][i] for token in _INTERVALOS_ORDEM]
+
 
 
 def intervalo_from_answer(raw: str) -> str | None:

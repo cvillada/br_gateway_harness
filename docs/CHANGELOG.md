@@ -1,3 +1,36 @@
+## 0.2.80
+
+Duas telas de configuracao deixam de exigir que a pessoa saiba o dado de cor:
+o /schedule mostra as frequencias e o /telegram ensina como conseguir a chave
+e o numero do chat. Medido ao vivo em 18/12/2026.
+
+- `/schedule` criar: a frequencia sai LISTADA com numero antes de perguntar
+  ([1] 1 minuto ate [10] 1 vez por dia), em pt/en/es. Antes a pessoa recebia
+  so "com que frequencia?" e precisava saber os intervalos de memoria.
+- Deliberadamente nao usamos o menu numerado pronto (ask_choice) nessa pergunta:
+  la o ENTER sozinho escolheria a opcao [1] e criaria uma rotina de minuto em
+  minuto por engano. Aqui ENTER ou numero fora da lista viram aviso, e a agenda
+  continua vazia (teste prova isso).
+- A pergunta da hora passou a mostrar o formato com exemplo:
+  "formato HH:MM, exemplo 07:00 ou 21:00" (antes era "(formato 04:30)").
+- Escolha invalida agora reimprime a lista das 10 frequencias junto do aviso.
+- `/telegram` configurar: a pergunta da chave virou passo a passo do @BotFather
+  (buscar @BotFather, /newbot, nome + usuario terminado em "bot", ler a linha
+  Token, colar inteiro) mais o atalho /token para quem ja tem bot criado.
+- Fallback do chat_id (bot ainda sem /start): guia com @RawDataBot e
+  @userinfobot, mandando /start e lendo o campo id do JSON devolvido, com
+  exemplo concreto e o aviso de que em grupo/canal o numero vem negativo.
+  O guia sai UMA vez, so no caminho em que o TEO nao achou o chat sozinho.
+- No webapp o guia vai dentro do cartao de pergunta (limite conferido: 11 linhas
+  da lista e 7 do guia contra CONTEXTO_PERGUNTA = 14).
+- Fabrica do servico do Telegram corrigida: `servico._unit_conteudo()` agora grava
+  a linha `Environment=BGH_SESSION_FILE=~/.bgh/session-telegram.json` na unit. Antes
+  a linha so existia quando era colocada na mao - maquina nova que usasse a opcao
+  instalar do `/telegram` ficava com chat e tela dividindo a mesma conversa (medido
+  nesta maquina em 18/12: a unit instalada nao tinha a linha e o teste acusou).
+- Binario Linux (TEO) passa a sair com o icone do gatinho (`bgh/assets/teo.ico`).
+- Suite 1314 -> 1330 (+16); test_app 191; test_rapido 16.
+
 ## 0.2.79
 
 O Telegram vira uma conversa de verdade: contexto entre mensagens, resposta em
