@@ -21,6 +21,13 @@ quis instalar 'piper-tts'". Nao foi falha de quem digitou - o menu nem esperava.
 - Comentarios corrigidos para nao mentir sobre a maquina: cabecalho de `bgh/tts.py`
   dizia "miro-high" e "OGG/Opus 32 kbps" (agora Helena e 64 kbps); o docstring de
   `_enviar_resposta_em_voz` dizia "pt=Miro" (agora pt=Helena).
+- Binario unico (TEO): o Piper voltou a FICAR FORA do binario. Com o motor de voz
+  instalado no venv, o PyInstaller passou a embuti-lo junto com onnxruntime e numpy,
+  e o arquivo foi de 34M para 62M. A voz pertence ao SERVICO do Telegram (instalacao
+  por wheel, no venv), nao ao binario que o cliente copia: TEO.spec agora traz
+  excludes=['piper_tts', 'onnxruntime', 'numpy'] e o binario volta a 34M. Sem o motor
+  instalado, o TEO avisa em texto ('este TEO ainda nao tem o motor de voz instalado')
+  em vez de falhar calado.
 - Suite 1337 -> 1342 (+5 verificacoes cobrindo os tres casos da licenca: esperou e
   aprovou, resposta guardada vale sem esperar, prazo vencido nega); test_app 191;
   test_rapido 16.
