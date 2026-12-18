@@ -8912,4 +8912,84 @@ ok("a frase de falha nunca repete 'nao consegui reiniciar: nao consegui reinicia
         in (_RAIZ316 / "bgh" / "telegram" / "servico.py").read_text(encoding="utf-8")))
 
 
+# ---------- 0.2.80 (correcao local): licenca pelo Telegram AGORA ESPERA a resposta ---
+# Medido 18/12/2026 no journal da maquina do Nei: ele digitou 1 no chat e recebeu
+# "BLOQUEADO: o usuario nao quis instalar 'piper-tts'". O motivo: _executar_padrao
+# passava uma fila que devolvia None na hora (comentario "Nada espera.") e o ask
+# virava "d" (negado) antes da pessoa conseguir responder.
+import json as _json_lic80
+_arq_resp80 = Path(__import__("bgh.config", fromlist=["BGH_HOME"]).BGH_HOME /
+                   "telegram" / "resposta.txt")
+_cfg_lic80 = {"telegram_bot_token": "TOKEN-LIC80", "telegram_owner_chat_id": "111",
+              "telegram_chats": ["111"], "lang": "pt",
+              "base_url": "http://fake/v1", "api_key": "fake-key", "model": "fake-model"}
+_orig_run80 = __import__("bgh.headless", fromlist=["run_once"]).run_once
+_orig_wait80 = _tg_gw._esperar_resposta_do_dono
+_orig_env80 = _tg_gw.bot_mod.enviar
+_orig_dig80 = _tg_gw.bot_mod.digitando
+_tentativas80: list[str] = []
+_decisoes80: list[str] = []
+
+
+def _run_que_pediu_licenca(cfg, pedido, llm=None, ask=None, on_event=None, imagens=None):
+    # O agente pede licenca de comando perigoso: o ask do gateway decide.
+    _decisoes80.append(ask("rodar comando", "apagar um arquivo", True))
+    return "turno terminou"
+
+
+def _enviar_lic80(c, cid, txt):
+    return (True, "ok")
+
+
+try:
+    _tg_gw.bot_mod.enviar = _enviar_lic80
+    _tg_gw.bot_mod.digitando = lambda c, cid: (True, "")
+    __import__("bgh.headless", fromlist=["run_once"]).run_once = _run_que_pediu_licenca
+
+    # 1) Sem resposta guardada: o gateway ESPERA a resposta do dono (long poll dele).
+    def _espera_simulada(cfg, chat_id):
+        _tentativas80.append(str(chat_id))
+        return "1"                      # a pessoa digitou 1 no chat
+    _tg_gw._esperar_resposta_do_dono = _espera_simulada
+    if _arq_resp80.exists():
+        _arq_resp80.unlink()
+    _tg_gw._executar_padrao(_cfg_lic80, "111", "apague aquele arquivo")
+    ok("sem resposta na fila, o menu do Telegram AGORA ESPERA a escolha do dono "
+       "(antes: negava na hora)",
+       _tentativas80 == ["111"] and _decisoes80 == ["o"])
+
+    # 2) Resposta guardada pelo ciclo e usada na hora, sem esperar de novo.
+    _tentativas80.clear(); _decisoes80.clear()
+    _tg_gw.registrar_resposta("111", "2")
+    _tg_gw._executar_padrao(_cfg_lic80, "111", "apague aquele arquivo")
+    ok("resposta ja guardada pelo ciclo vale sem nova espera (nada engole chat)",
+       _tentativas80 == [] and _decisoes80 == ["s"])
+
+    # 3) Passou o prazo / a pessoa nao respondeu: continua NEGADO (falha fechada).
+    _tentativas80.clear(); _decisoes80.clear()
+    def _ninguem_respondeu(cfg, chat_id):
+        _tentativas80.append(str(chat_id))
+        return None
+    _tg_gw._esperar_resposta_do_dono = _ninguem_respondeu
+    if _arq_resp80.exists():
+        _arq_resp80.unlink()
+    _tg_gw._executar_padrao(_cfg_lic80, "111", "apague aquele arquivo")
+    ok("sem resposta dentro da janela, a licenca continua NEGADA (nada perigoso roda)",
+       _tentativas80 == ["111"] and _decisoes80 == ["d"])
+finally:
+    __import__("bgh.headless", fromlist=["run_once"]).run_once = _orig_run80
+    _tg_gw._esperar_resposta_do_dono = _orig_wait80
+    _tg_gw.bot_mod.enviar = _orig_env80
+    _tg_gw.bot_mod.digitando = _orig_dig80
+    if _arq_resp80.exists():
+        _arq_resp80.unlink()
+
+_fonte_lic80 = (_RAIZ316 / "bgh" / "telegram" / "gateway.py").read_text(encoding="utf-8")
+ok("a frase que negava sozinha ('Nada espera.') saiu do caminho real do chat",
+   "Nada espera." not in _fonte_lic80)
+ok("o caminho do chat chama a espera longa por pedido (proxy do long polling)",
+   "_esperar_resposta_do_dono(cfg, chat_id)" in _fonte_lic80)
+
+
+
 print(f"\nTODOS OS {PASS} TESTES PASSARAM")

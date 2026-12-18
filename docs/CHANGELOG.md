@@ -1,3 +1,30 @@
+## 0.2.81
+
+A licenca de risco pelo Telegram parou de negar sozinha. Medido ao vivo na maquina
+do dono em 18/12/2026: ele digitou 1 no chat e recebeu "BLOQUEADO: o usuario nao
+quis instalar 'piper-tts'". Nao foi falha de quem digitou - o menu nem esperava.
+
+- `gateway._executar_padrao`: quando nao ha resposta guardada, o menu agora ESPERA
+  a resposta do dono pelo MESMO long polling do gateway (ate 300 s), em vez de
+  devolver None e virar "d" (negado) na hora. O comentario que dizia
+  "Sem resposta na fila ... Nada espera." saiu do caminho real do chat.
+- Resposta ja guardada pelo ciclo continua valendo na hora, sem nova espera
+  (nada engole mensagem de outro chat: o que nao e resposta vai para pendentes).
+- Passou o prazo ou a pessoa nao respondeu: continua NEGADO (falha fechada, como
+  na tela). Sem dono cadastrado, nenhuma licenca e aprovada (regra antiga intacta).
+- Voz do chat: o motor (Piper) foi instalado no venv do SERVICO (python 3.12),
+  que e por onde a nota de voz roda. Antes faltava la e o aviso era "este TEO
+  ainda nao tem o motor de voz instalado". Conferido ao vivo: Helena
+  (pt_BR-helena-medium) gerou OGG/Opus 25160 bytes, bitrate ~71 kbps medido.
+- Velocidade da fala conforme a escolha ouvida pelo dono em 18/12: length-scale 1.0
+  e audio 64k (variante rapida). A variante lenta (1.45 / 48k) tinha sido preterida.
+- Comentarios corrigidos para nao mentir sobre a maquina: cabecalho de `bgh/tts.py`
+  dizia "miro-high" e "OGG/Opus 32 kbps" (agora Helena e 64 kbps); o docstring de
+  `_enviar_resposta_em_voz` dizia "pt=Miro" (agora pt=Helena).
+- Suite 1337 -> 1342 (+5 verificacoes cobrindo os tres casos da licenca: esperou e
+  aprovou, resposta guardada vale sem esperar, prazo vencido nega); test_app 191;
+  test_rapido 16.
+
 ## 0.2.80
 
 Duas telas de configuracao deixam de exigir que a pessoa saiba o dado de cor:

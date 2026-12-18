@@ -1,10 +1,11 @@
 """Sintese de voz LOCAL (TTS): o TEO fala a resposta para o chat do Telegram.
 
 Sem nuvem e sem chave: o modelo roda na propria maquina (Piper, ONNX).
-A voz padrao e FEMININA em portugues do Brasil ('miro-high'),
-baixada UMA vez para ~/.bgh/models/piper/ (~64 MB) e guardada la depois.
+A voz padrao e FEMININA em portugues do Brasil ('pt_BR-helena-medium',
+escolha ouvida pelo Nei em 17/12/2026), baixada UMA vez para
+~/.bgh/models/piper/ (~61 MB por voz) e guardada la depois.
 
-Formato saida: OGG/Opus 32 kbps - o formato que o Telegram aceita como VOZ
+Formato saida: OGG/Opus 64 kbps - o formato que o Telegram aceita como VOZ
 (a bolha verde de audio no chat), gerado com ffmpeg quando existe; sem ffmpeg
 sai WAV cru (ainda reproduzivel, so maior).
 
@@ -35,6 +36,8 @@ _ORIGEM = ("https://huggingface.co/brunodbarros/"
            "piper-tts-pt_BR-helena-medium/resolve/main/")
 _RENOMEAR = {"model.onnx": "{voz}.onnx", "config.json": "{voz}.onnx.json"}
 _TAXA = 160                                  # palavras/min: calma, clara
+# Velocidade e bitrate da fala: escolha ouvida pelo Nei em 18/12/2026
+# (Nei escolheu a variante RAPIDA em 18/12 12:12: length-scale 1.0, audio 64k.)
 
 
 def tem_motor() -> bool:
@@ -76,7 +79,7 @@ def _executar_piper(texto: str, caminho_wav: Path, voz: str = VOZ_PADRAO) -> boo
     # O systemd nao coloca o venv no PATH; chamamos via sys.executable -m piper_tts
     import sys
     cmd = [sys.executable, "-m", "piper_tts", "-m", str(onnx),
-           "-f", str(caminho_wav), "--length-scale", "1.15"]
+           "-f", str(caminho_wav), "--length-scale", "1.0"]
     try:
         proc = subprocess.run(cmd, input=texto.encode("utf-8"),
                               capture_output=True, timeout=180)
@@ -94,7 +97,7 @@ def _para_ogg(caminho_wav: Path) -> Path | None:
         return None
     ogg = caminho_wav.with_suffix(".ogg")
     cmd = [ffmpeg, "-y", "-loglevel", "error", "-i", str(caminho_wav),
-           "-c:a", "libopus", "-b:a", "32k", str(ogg)]
+           "-c:a", "libopus", "-b:a", "64k", str(ogg)]
     try:
         proc = subprocess.run(cmd, capture_output=True, timeout=120)
     except subprocess.TimeoutExpired:

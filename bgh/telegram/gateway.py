@@ -226,7 +226,9 @@ def _enviar_resposta_em_voz(cfg: dict, chat_id: str, texto: str, manda) -> None:
     """Manda a MESMA resposta como VOZ quando o pedido pediu audio (TTS local).
 
     Nunca derruba o ciclo: qualquer falha vira um aviso curto no chat.
-    A voz segue cfg["lang"] (pt=Miro, en=Amy, es=Claude); todas femininas, offline.
+    A voz segue cfg["lang"] (pt=Helena, en=Amy, es=Claude); todas femininas, offline.
+    Velocidade/bitrate ficam em bgh/tts.py (Nei escolheu a variante rapida:
+    length-scale 1.0, audio 64k - 18/12/2026).
     """
     from .. import tts as _tts
 
@@ -420,12 +422,19 @@ def _executar_padrao(cfg: dict, chat_id: str, pedido: str,
     posicao = {"i": 0}
 
     def proxima() -> str | None:
+        # 1) Ja existe resposta guardada pelo ciclo (menu de um turno anterior)?
+        #    Ela e' usada na hora, sem esperar.
         if posicao["i"] < len(fila):
             valor = fila[posicao["i"]]
             posicao["i"] += 1
             return valor
-        # Sem resposta na fila: o dono precisa mandar o numero. Nada espera.
-        return None
+        # 2) Senao, ESPERA a resposta do dono no proprio chat (ate
+        #    _JANELA_LICENCA_S segundos, pelo MESMO long polling do gateway).
+        #    Antes isto devolvia None e o ask virava "d" (negado) na hora: a
+        #    pessoa digitava 1 no Telegram e recebia "o usuario nao quis
+        #    instalar" (reclamacao do Nei, 18/12/2026 - medida no journal).
+        #    O que chegar de outro chat, ou pedido novo, vai para pendentes.
+        return _esperar_resposta_do_dono(cfg, chat_id)
 
     ask = ask_do_chat(cfg, chat_id, proxima_resposta=proxima)
 
