@@ -34,7 +34,7 @@ e o numero do chat. Medido ao vivo em 18/12/2026.
   (man 5 systemd.exec). Sem `/usr/bin` no ambiente, `shutil.which('ffmpeg')` deu None e
   chamar ffmpeg/systemctl deu FileNotFoundError no PID vivo: nota de voz saia WAV em vez
   de OGG. Agora a fabrica escreve a lista inteira, sem truque de shell.
-- Suite 1314 -> 1330 (+16); test_app 191; test_rapido 16.
+- Suite 1314 -> 1337 (+23); test_app 191; test_rapido 16.
 
 ## 0.2.79
 

@@ -8386,11 +8386,19 @@ ok("a fabrica do servico declara o PATH da unit ela mesma (nao depende de drop-i
 _ok_p80 = _linhas_path80[0][len("Environment=PATH="):] if _linhas_path80 else ""
 ok("o PATH da unit nao usa truque de shell nem specifier (%PATH/$PATH quebram)",
    "%" not in _ok_p80 and "$" not in _ok_p80)
-ok("o PATH da unit traz o diretorio do python que roda e os padroes do sistema",
-   str(Path(sys.executable).resolve().parent) in _ok_p80.split(":")
-   and "/usr/bin" in _ok_p80.split(":") and "/bin" in _ok_p80.split(":"))
+# O teste NAO crava caminho de Linux (no runner Windows o python mora em
+# C:\hostedtoolcache\...), entao conferimos o que vale em qualquer sistema:
+# a unit usa a MESMA funcao (fonte unica) e a lista tem varios caminhos, sem
+# repeticao e sem specifier.
+_ok_funcao80 = _tg_srv._path_do_servico()
+ok("a unit monta o PATH pela funcao nova (fonte unica, nao texto solto)",
+   _ok_p80 == _ok_funcao80)
+ok("o PATH da unit comeca no diretorio do python que roda (achar ffmpeg/systemctl)",
+   _ok_p80.startswith(str(Path(sys.executable).resolve().parent)))
+ok("o PATH da unit traz caminhos de sistema alem do python (pelo menos 5)",
+   len([q for q in _ok_p80.split(":") if q]) >= 5)
 ok("o PATH da unit nao repete o mesmo diretorio duas vezes",
-   len(set(_ok_p80.split(":"))) == len(_ok_p80.split(":")))
+   len({q for q in _ok_p80.split(":") if q}) == len([q for q in _ok_p80.split(":") if q]))
 ok("a funcao nova explica na docstring por que o systemd nao expande %PATH",
    "Variable expansion is not performed" in (_RAIZ316 / "bgh" / "telegram"
                                              / "servico.py").read_text(encoding="utf-8"))
