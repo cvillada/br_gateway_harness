@@ -28,7 +28,6 @@ e o numero do chat. Medido ao vivo em 18/12/2026.
   a linha so existia quando era colocada na mao - maquina nova que usasse a opcao
   instalar do `/telegram` ficava com chat e tela dividindo a mesma conversa (medido
   nesta maquina em 18/12: a unit instalada nao tinha a linha e o teste acusou).
-- Binario Linux (TEO) passa a sair com o icone do gatinho (`bgh/assets/teo.ico`).
 - Suite 1314 -> 1330 (+16); test_app 191; test_rapido 16.
 
 ## 0.2.79
