@@ -8370,6 +8370,31 @@ ok("o timer do /schedule tambem diz de onde importar o pacote",
    "WorkingDirectory=" in __import__("bgh.schedule.instalar", fromlist=["x"])
    ._unit_service({"id": "zz", "intervalo": "1h", "hora": "04:30"}))
 
+# ---------- 0.2.80 (emenda): a fabrica escreve o PATH POR EXTENSO -------------
+# Medido 18/12/2026 nesta maquina: um drop-in feito na mao com
+# `Environment=PATH=/caminho:%PATH` chegou ao servico como
+# PATH=/home/amd/TEO/.venv/bin:teo/telegramATH (o systemd expande %P = prefixo
+# do nome da unidade e NAO expande variavel dentro de Environment= - man 5
+# systemd.exec). Resultado medido no PID vivo 1609: shutil.which('ffmpeg') =
+# None e subprocess de ffmpeg/systemctl deu FileNotFoundError (nota de voz saia
+# WAV em vez de OGG). A fabrica passa a escrever a lista inteira.
+_unit_path80 = _tg_srv._unit_conteudo()
+_linhas_path80 = [ln for ln in _unit_path80.splitlines()
+                  if ln.startswith("Environment=PATH=")]
+ok("a fabrica do servico declara o PATH da unit ela mesma (nao depende de drop-in)",
+   len(_linhas_path80) == 1)
+_ok_p80 = _linhas_path80[0][len("Environment=PATH="):] if _linhas_path80 else ""
+ok("o PATH da unit nao usa truque de shell nem specifier (%PATH/$PATH quebram)",
+   "%" not in _ok_p80 and "$" not in _ok_p80)
+ok("o PATH da unit traz o diretorio do python que roda e os padroes do sistema",
+   str(Path(sys.executable).resolve().parent) in _ok_p80.split(":")
+   and "/usr/bin" in _ok_p80.split(":") and "/bin" in _ok_p80.split(":"))
+ok("o PATH da unit nao repete o mesmo diretorio duas vezes",
+   len(set(_ok_p80.split(":"))) == len(_ok_p80.split(":")))
+ok("a funcao nova explica na docstring por que o systemd nao expande %PATH",
+   "Variable expansion is not performed" in (_RAIZ316 / "bgh" / "telegram"
+                                             / "servico.py").read_text(encoding="utf-8"))
+
 # ---------- 0.2.72 (emenda): /ajuda no chat + "Digitando..." no topo ---------
 # O dono mediu os dois bugs no telefone dele: "/ajuda nao lista os comandos" e
 # "no topo nao aparece Digitando..., fica morto e do nada aparece a resposta".

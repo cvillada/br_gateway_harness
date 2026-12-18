@@ -69,10 +69,10 @@ def _path_do_servico() -> str:
     """PATH que a unidade entrega ao gateway, escrito POR EXTENSO.
 
     Motivo de existir (medido 18/12/2026): um drop-in criado na mao com
-    `Environment=PATH=/caminho:%PATH` nao funciona - o systemd nao expande
-    `%P` (man 5 systemd.unit: %P e "unescaped prefix name") e tam bem nao trata
-    `$PATH` como variavel (man 5 systemd.exec: "Variable expansion is not
-    performed inside the strings"). O servico acordou com
+    `Environment=PATH=/caminho:%PATH` nao funciona. O systemd NAO faz expansao
+    de variavel nesse texto ("Variable expansion is not performed inside the
+    strings", man 5 systemd.exec) e expande especificadores: %P vira o prefixo
+    do nome da unidade ("unescaped prefix name", man 5 systemd.unit). O servico acordou com
     PATH=/home/amd/TEO/.venv/bin:teo/telegramATH: sem /usr/bin, entao
     shutil.which('ffmpeg') devolve None e chamar ffmpeg/systemctl da
     FileNotFoundError (provado no PID vivo).

@@ -28,6 +28,12 @@ e o numero do chat. Medido ao vivo em 18/12/2026.
   a linha so existia quando era colocada na mao - maquina nova que usasse a opcao
   instalar do `/telegram` ficava com chat e tela dividindo a mesma conversa (medido
   nesta maquina em 18/12: a unit instalada nao tinha a linha e o teste acusou).
+- Fabrica do servico tambem grava o PATH por extenso (`Environment=PATH=<python>/bin:/usr/bin:...`).
+  Motivo medido em 18/12: um drop-in feito na mao com `PATH=/caminho:%PATH` virou
+  `teo/telegramATH` - o systemd nao expande `%P` nem `$PATH` dentro de `Environment=`
+  (man 5 systemd.exec). Sem `/usr/bin` no ambiente, `shutil.which('ffmpeg')` deu None e
+  chamar ffmpeg/systemctl deu FileNotFoundError no PID vivo: nota de voz saia WAV em vez
+  de OGG. Agora a fabrica escreve a lista inteira, sem truque de shell.
 - Suite 1314 -> 1330 (+16); test_app 191; test_rapido 16.
 
 ## 0.2.79
