@@ -65,6 +65,32 @@ def _pasta_do_modulo() -> str:
     return str(Path(__file__).resolve().parents[2])
 
 
+def _path_do_servico() -> str:
+    """PATH que a unidade entrega ao gateway, escrito POR EXTENSO.
+
+    Motivo de existir (medido 18/12/2026): um drop-in criado na mao com
+    `Environment=PATH=/caminho:%PATH` nao funciona - o systemd nao expande
+    `%P` (man 5 systemd.unit: %P e "unescaped prefix name") e tam bem nao trata
+    `$PATH` como variavel (man 5 systemd.exec: "Variable expansion is not
+    performed inside the strings"). O servico acordou com
+    PATH=/home/amd/TEO/.venv/bin:teo/telegramATH: sem /usr/bin, entao
+    shutil.which('ffmpeg') devolve None e chamar ffmpeg/systemctl da
+    FileNotFoundError (provado no PID vivo).
+
+    A linha abaixo resolve isso dentro da FABRICA: o caminho do python que
+    realmente roda vem primeiro (o gateway encontra o proprio ambiente) e os
+    diretorios padrao do sistema vêm escritos por extenso, sem truque de shell.
+    """
+    direto = str(Path(sys.executable).resolve().parent)
+    padroes = ("/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin",
+               "/sbin", "/bin")
+    partes: list[str] = []
+    for item in (direto,) + padroes:
+        if item and item not in partes:
+            partes.append(item)
+    return ":".join(partes)
+
+
 def _unit_conteudo() -> str:
     """Unidade systemd: residente, reinicia sozinha se cair, para com SIGTERM."""
     linhas = [
@@ -83,6 +109,9 @@ def _unit_conteudo() -> str:
         # Path.home() porque no CI o usuario e runner, nao amd.
         "Environment=BGH_SESSION_FILE=" + str(
             Path.home() / ".bgh" / "session-telegram.json"),
+        # PATH por extenso: sem isto o servico nao enxerga ffmpeg nem systemctl
+        # (um drop-in feito na mao com %PATH virou lixo - ver _path_do_servico).
+        "Environment=PATH=" + _path_do_servico(),
         "Restart=always",
         "RestartSec=15",
         "KillSignal=SIGTERM",
