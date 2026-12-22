@@ -69,8 +69,11 @@ def pids_vivos() -> list[int]:
 
 def _vigiar(pid: int, command: str, avisar) -> None:
     """Espera o pid morrer e avisa. Nunca derruba o processo do TEO."""
+    import sys as _sys
+    print(f"[fundo] vigia iniciado pid={pid}", file=_sys.stderr, flush=True)
     while terminal._pid_vivo(pid):
-        time.sleep(1.0)
+        time.sleep(0.2)
+    print(f"[fundo] pid {pid} morto, avisando", file=_sys.stderr, flush=True)
     with _LOCK:
         _TAREFAS.pop(pid, None)
     if callable(avisar):
