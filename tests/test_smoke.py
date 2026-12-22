@@ -9013,7 +9013,7 @@ class _Ctx82:
 _ctx82 = _Ctx82()
 # comando que espera em qualquer SO: `sleep` nao existe no cmd do Windows
 _res82 = _fundo82.run(
-    {"command": f"{sys.executable} -c \"import time; time.sleep(0.3)\""}, _ctx82)
+    {"command": f"{sys.executable} -c 'import time; time.sleep(0.3)'"}, _ctx82)
 ok("tarefa_fundo inicia e devolve NA HORA (sem esperar o sleep)",
    "pid" in _res82 and "rodando" in _res82.lower())
 _pid82 = int(_res82.split("pid")[1].split()[0])
@@ -9027,7 +9027,7 @@ ok("tarefa_fundo avisa quando termina (canal do lembrete)",
 ok("pid morto sai do registro", _pid82 not in _fundo82.pids_vivos())
 
 _ctx82b = _Ctx82()
-_res82b = _fundo82.run({"command": f"{sys.executable} -c \"import time; time.sleep(30)\""}, _ctx82b)
+_res82b = _fundo82.run({"command": f"{sys.executable} -c 'import time; time.sleep(30)'"}, _ctx82b)
 _pid82b = int(_res82b.split("pid")[1].split()[0])
 ok("status de tarefa_fundo mostra pid e tempo",
    "rodando" in _fundo82.run({"acao": "status", "pid": _pid82b}, _ctx82b).lower())
@@ -9089,7 +9089,7 @@ ok("steer injeta a instrucao de continuar junto da pergunta",
 
 # rodape: com tarefa de fundo viva, a barra mostra o pid
 from bgh import tui as _tui82
-_res82c = _fundo82.run({"command": f"{sys.executable} -c \"import time; time.sleep(30)\""}, _Ctx82())
+_res82c = _fundo82.run({"command": f"{sys.executable} -c 'import time; time.sleep(30)'"}, _Ctx82())
 _pid82c = int(_res82c.split("pid")[1].split()[0])
 ok("rodape mostra a tarefa de fundo viva",
    "fundo:" in _tui82._status_text({"busy": False}, 120)[0][1])
