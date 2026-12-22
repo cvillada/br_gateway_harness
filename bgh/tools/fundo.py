@@ -53,10 +53,18 @@ _TAREFAS: dict[int, dict] = {}   # pid -> {"command": str, "inicio": float}
 _LOCK = threading.Lock()
 
 
+def _vivo(proc) -> bool:
+    """Vivo pelo handle do Popen (poll). Sem handle, cai no _pid_vivo."""
+    if proc is not None:
+        return proc.poll() is None
+    return terminal._pid_vivo(getattr(proc, "pid", 0) or 0)
+
+
 def _limpar() -> None:
     """Descarta pids que ja morreram (sem aviso: o vigia ja avisou na hora)."""
     with _LOCK:
-        for pid in [pid for pid in _TAREFAS if not terminal._pid_vivo(pid)]:
+        for pid in [pid for pid, reg in _TAREFAS.items()
+                    if not _vivo(reg.get("proc"))]:
             del _TAREFAS[pid]
 
 
@@ -95,10 +103,10 @@ def run(args: dict, ctx) -> str:
             pid = int(args.get("pid") or 0)
         except (TypeError, ValueError):
             return t("fundo.bad_pid")
-        if not terminal._pid_vivo(pid):
-            return t("fundo.morto", pid=pid)
         with _LOCK:
             reg = _TAREFAS.get(pid)
+        if reg is None or not _vivo(reg.get("proc")):
+            return t("fundo.morto", pid=pid)
         if reg:
             return t("fundo.status", pid=pid, comando=reg["command"],
                      segundos=int(time.time() - reg["inicio"]))
@@ -109,7 +117,9 @@ def run(args: dict, ctx) -> str:
             pid = int(args.get("pid") or 0)
         except (TypeError, ValueError):
             return t("fundo.bad_pid")
-        if not terminal._pid_vivo(pid):
+        with _LOCK:
+            reg = _TAREFAS.get(pid)
+        if reg is None or not _vivo(reg.get("proc")):
             with _LOCK:
                 _TAREFAS.pop(pid, None)
             return t("fundo.morto", pid=pid)
@@ -142,7 +152,8 @@ def run(args: dict, ctx) -> str:
     except OSError as exc:
         return t("fundo.erro_lancar", erro=exc)
     with _LOCK:
-        _TAREFAS[proc.pid] = {"command": command, "inicio": time.time()}
+        _TAREFAS[proc.pid] = {"command": command, "inicio": time.time(),
+                              "proc": proc}
     threading.Thread(target=_vigiar, args=(proc, command, avisar),
                      daemon=True).start()
     return t("fundo.ok", pid=proc.pid, comando=command)

@@ -164,9 +164,9 @@ def _matar_pid(pid: int) -> bool:
     """Mata o GRUPO do pid (shell + filhos). True se algo foi sinalizado."""
     if os.name == "nt":
         try:
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)],
-                           capture_output=True, timeout=15)
-            return True
+            res = subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)],
+                                 capture_output=True, timeout=15)
+            return res.returncode == 0
         except Exception:  # noqa: BLE001 - matar nunca derruba o chamador
             return False
     try:
@@ -188,6 +188,17 @@ def _pid_vivo(pid: int) -> bool:
     pid = int(pid or 0)
     if not pid:
         return False
+    if os.name == "nt":
+        # os.kill(pid, 0) nao e' confiavel no Windows: sonda via OpenProcess.
+        try:
+            import ctypes
+            handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)
+            if not handle:
+                return False
+            ctypes.windll.kernel32.CloseHandle(handle)
+            return True
+        except Exception:  # noqa: BLE001 - sonda falha = morto
+            return False
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
