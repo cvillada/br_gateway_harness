@@ -67,13 +67,15 @@ def pids_vivos() -> list[int]:
         return list(_TAREFAS)
 
 
-def _vigiar(pid: int, command: str, avisar) -> None:
-    """Espera o pid morrer e avisa. Nunca derruba o processo do TEO."""
-    import sys as _sys
-    print(f"[fundo] vigia iniciado pid={pid}", file=_sys.stderr, flush=True)
-    while terminal._pid_vivo(pid):
+def _vigiar(proc, command: str, avisar) -> None:
+    """Espera o processo morrer e avisa. Nunca derruba o processo do TEO.
+
+    Vigia pelo HANDLE do Popen (poll), nao por kill(pid, 0): no Windows,
+    kill(pid, 0) nao detecta a morte de um filho e o vigia ficava preso
+    para sempre (medido no CI 51154008806)."""
+    pid = proc.pid
+    while proc.poll() is None:
         time.sleep(0.2)
-    print(f"[fundo] pid {pid} morto, avisando", file=_sys.stderr, flush=True)
     with _LOCK:
         _TAREFAS.pop(pid, None)
     if callable(avisar):
@@ -141,6 +143,6 @@ def run(args: dict, ctx) -> str:
         return t("fundo.erro_lancar", erro=exc)
     with _LOCK:
         _TAREFAS[proc.pid] = {"command": command, "inicio": time.time()}
-    threading.Thread(target=_vigiar, args=(proc.pid, command, avisar),
+    threading.Thread(target=_vigiar, args=(proc, command, avisar),
                      daemon=True).start()
     return t("fundo.ok", pid=proc.pid, comando=command)

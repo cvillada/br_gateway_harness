@@ -181,7 +181,11 @@ def _matar_pid(pid: int) -> bool:
 
 
 def _pid_vivo(pid: int) -> bool:
-    """Vivo? kill(pid, 0) so sonda. Zumbi (filho morto sem colher) conta como morto."""
+    """Vivo? kill(pid, 0) so sonda. Zumbi (filho morto sem colher) conta como morto.
+
+    Uso limitado a status/parar (o vigia usa o handle do Popen, que e' o
+    correto no Windows)."""
+    pid = int(pid or 0)
     if not pid:
         return False
     try:
