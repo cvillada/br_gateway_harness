@@ -627,6 +627,7 @@ def run_tui(cfg: dict) -> int:
     # continua enviando - quem manda nisso e o binding abaixo, nao o padrao.
     in_buf = Buffer(multiline=True, history=FileHistory(str(INPUT_HISTORY_FILE)))
     state = {"busy": False, "approval": None, "stop_hits": 0, "spin": 0, "ctx": None,
+             "fundo": [],  # pids de tarefa_fundo vivos (o rodape avisa enquanto houver)
              "ctx_pct": None, "fase": None, "palco_frame": 0, "tokens": None, "palco_hold": 0,
              "busy_since": 0.0, "tool": None, "tool_since": 0.0,
              # tela simples (/simples): sem trilha do pedido e sem nome da ferramenta
@@ -1417,6 +1418,17 @@ def compact_ctx(ctx: str, espaco: int) -> str:
     return ""
 
 
+def _fundo_vivo(state: dict) -> list[int]:
+    """Pids de tarefa_fundo ainda vivos (limpa os mortos)."""
+    try:
+        from bgh.tools import fundo as _fundo_mod
+        vivos = _fundo_mod.pids_vivos()
+    except Exception:  # noqa: BLE001 - rodape nunca derruba a tela
+        return []
+    state["fundo"] = vivos
+    return vivos
+
+
 def _status_text(state: dict, columns: int | None = None):
     """Barra de baixo: o aviso manda, o medidor cede espaco.
 
@@ -1463,8 +1475,14 @@ def _status_text(state: dict, columns: int | None = None):
                 linha = f"{linha} | {medidor}"
         return [("class:footer.hot", fit(linha))]
 
-    base_longa = t("tui.footer_long", help=i18n.cmd("help"))
-    base_curta = t("tui.footer_short", help=i18n.cmd("help"))
+    _fundo = _fundo_vivo(state)
+    if _fundo:
+        _pids_txt = ", ".join(str(x) for x in _fundo)
+        base_longa = t("tui.footer_fundo", pids=_pids_txt, help=i18n.cmd("help"))
+        base_curta = t("tui.footer_fundo_curta", pids=_pids_txt, help=i18n.cmd("help"))
+    else:
+        base_longa = t("tui.footer_long", help=i18n.cmd("help"))
+        base_curta = t("tui.footer_short", help=i18n.cmd("help"))
     extra = state.get("ctx_extra") or ""
     medidor_longo = ctx
     if ctx and extra and len(ctx) + len(extra) + len(base_curta) + 3 <= width:

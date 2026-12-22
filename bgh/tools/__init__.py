@@ -10,7 +10,7 @@ from typing import Callable
 
 from ..config import SCRATCH_DIR
 from ..i18n import t
-from . import (documents, files, imagem, lembrete, memory, packages, pagina,
+from . import (documents, files, fundo, imagem, lembrete, memory, packages, pagina,
                python_exec, perfil, skills, terminal, ver_tela, websearch)
 
 
@@ -102,6 +102,7 @@ class ToolBox:
             "skill": skills.load_skill_tool,
             "make_document": documents.make_document,
             "lembrete": lembrete.run,
+            "tarefa_fundo": fundo.run,
             "instalar_pacote": packages.run,
             "limpar_apoio": files.limpar_apoio,
             "gerar_imagem": imagem.run,
@@ -124,6 +125,7 @@ class ToolBox:
             skills.SPEC,
             documents.SPEC,
             lembrete.SPEC,
+            fundo.SPEC,
             packages.SPEC,
             files.LIMPAR_SPEC,
             imagem.SPEC,

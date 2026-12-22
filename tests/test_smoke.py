@@ -8992,4 +8992,107 @@ ok("o caminho do chat chama a espera longa por pedido (proxy do long polling)",
 
 
 
+
+# ---------- v0.2.82: tarefa_fundo + steer continua a tarefa ------------------
+from bgh.tools import fundo as _fundo82
+from bgh.approvals import Gate as _Gate82
+from bgh.tools import ToolBox as _TB82
+import time as _time82
+
+
+class _Ctx82:
+    def __init__(self, ask="o"):
+        self.avisos: list[str] = []
+        self.gate = _Gate82({"command_allowlist": []}, lambda *a, **k: ask)
+        self.stop_event = None
+
+    def avisar(self, texto):
+        self.avisos.append(str(texto))
+
+
+_ctx82 = _Ctx82()
+_res82 = _fundo82.run({"command": "sleep 0.3"}, _ctx82)
+ok("tarefa_fundo inicia e devolve NA HORA (sem esperar o sleep)",
+   "pid" in _res82 and "rodando" in _res82.lower())
+_pid82 = int(_res82.split("pid")[1].split()[0])
+ok("pid da tarefa_fundo fica registrado e vivo", _pid82 in _fundo82.pids_vivos())
+_time82.sleep(1.0)
+_esperou82 = 0.0
+while not any("TERMINOU" in a for a in _ctx82.avisos) and _esperou82 < 6:
+    _time82.sleep(0.1)
+    _esperou82 += 0.1
+ok("tarefa_fundo avisa quando termina (canal do lembrete)",
+   any("TERMINOU" in a and str(_pid82) in a for a in _ctx82.avisos))
+ok("pid morto sai do registro", _pid82 not in _fundo82.pids_vivos())
+
+_ctx82b = _Ctx82()
+_res82b = _fundo82.run({"command": "sleep 30"}, _ctx82b)
+_pid82b = int(_res82b.split("pid")[1].split()[0])
+ok("status de tarefa_fundo mostra pid e tempo",
+   "rodando" in _fundo82.run({"acao": "status", "pid": _pid82b}, _ctx82b).lower())
+_parar82 = _fundo82.run({"acao": "parar", "pid": _pid82b}, _ctx82b)
+_esperou82 = 0.0
+while __import__("bgh.tools.terminal", fromlist=["x"])._pid_vivo(_pid82b) and _esperou82 < 5:
+    _time82.sleep(0.1)
+    _esperou82 += 0.1
+ok("parar mata a tarefa de fundo", "parada" in _parar82.lower()
+   and not __import__("bgh.tools.terminal", fromlist=["x"])._pid_vivo(_pid82b))
+ok("status de pid morto diz que nao esta rodando",
+   "nao esta mais rodando" in _fundo82.run({"acao": "status", "pid": 999999}, _ctx82b).lower())
+ok("comando perigoso em fundo pede licenca (gate igual ao run_command)",
+   "BLOQUEADO" in _fundo82.run({"command": "rm -rf ~/velho"},
+                               _Ctx82(ask="d")).upper())
+ok("tarefa_fundo sem canal de aviso nao promete o que nao faz",
+   "ERRO" in _fundo82.run({"command": "sleep 1"},
+                          types.SimpleNamespace(gate=_Gate82({"command_allowlist": []},
+                                                              lambda *a, **k: "o"))))
+ok("acao invalida e recusada", "ERRO" in _fundo82.run({"acao": "explodir"}, _ctx82))
+ok("tarefa_fundo registrada na caixa de ferramentas",
+   "tarefa_fundo" in _TB82({"command_allowlist": []},
+                           _Gate82({"command_allowlist": []}, lambda *a, **k: "o")).handlers)
+
+# steer: a instrucao de continuar vai junto do texto injetado
+class _SteerContLLM82:
+    def __init__(self, ref):
+        self.ref = ref
+        self.chamadas = 0
+
+    def chat(self, messages, tools=None):
+        return {"role": "assistant", "content": "sem streaming"}
+
+    def chat_stream(self, messages, tools=None, on_text=None, on_reasoning=None,
+                    should_stop=None):
+        self.chamadas += 1
+        if self.chamadas == 1:
+            self.ref[0].steer("como esta o andamento?")
+            return {"role": "assistant", "content": "", "tool_calls": [
+                {"id": "sc1", "type": "function",
+                 "function": {"name": "fantasma", "arguments": "{}"}}]}
+        return {"role": "assistant", "content": "andamento ok, continuo"}
+
+    def summarize(self, transcript):
+        return "resumo"
+
+
+_ref82: list = []
+_llm82 = _SteerContLLM82(_ref82)
+_cfg82 = dict(core_cfg)
+_cfg82["stream"] = True
+_ag82 = _Agent26(_cfg82, _llm82, Gate(dict(_cfg82), ask_d))
+_ref82.append(_ag82)
+_ag82.run_turn("trabalho longo")
+ok("steer injeta a instrucao de continuar junto da pergunta",
+   any("como esta o andamento?" in str(m.get("content", ""))
+       and "continue a tarefa original" in str(m.get("content", ""))
+       for m in _ag82.messages if m.get("role") == "user"))
+
+# rodape: com tarefa de fundo viva, a barra mostra o pid
+from bgh import tui as _tui82
+_res82c = _fundo82.run({"command": "sleep 30"}, _Ctx82())
+_pid82c = int(_res82c.split("pid")[1].split()[0])
+ok("rodape mostra a tarefa de fundo viva",
+   "fundo:" in _tui82._status_text({"busy": False}, 120)[0][1])
+_fundo82.run({"acao": "parar", "pid": _pid82c}, _Ctx82())
+
+
 print(f"\nTODOS OS {PASS} TESTES PASSARAM")

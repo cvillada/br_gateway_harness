@@ -1,3 +1,19 @@
+## 0.2.82
+
+Tarefa de fundo de verdade e pergunta no meio do turno nao fecha mais a tarefa.
+
+- Nova ferramenta `tarefa_fundo`: lanca o comando solto (sessao propria, como o
+  run_command) e devolve NA HORA. Uma thread vigia o pid e avisa na tela quando
+  termina, pelo mesmo canal do lembrete. Acoes: iniciar, status e parar. O gate
+  e o MESMO do run_command (comando perigoso pede licenca; piso duro nunca
+  passa). O rodapé mostra `fundo: <pids> rodando` enquanto houver tarefa viva.
+  O aviso so funciona com o TEO aberto; o processo sobrevive ao fechamento.
+- Pergunta digitada no meio do turno: a instrucao "responda e continue a
+  tarefa original" vai junto do texto injetado, e uma rede de seguranca faz
+  uma re-tentativa quando o modelo responde curto e ia fechar o turno. O ESC
+  continua parando tudo, como sempre.
+- Suite: 1355 verificacoes offline verdes (13 novas), tela 191, rapido 16.
+
 ## 0.2.81
 
 A licenca de risco pelo Telegram parou de negar sozinha. Medido ao vivo na maquina

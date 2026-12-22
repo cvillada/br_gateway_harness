@@ -2164,6 +2164,14 @@ TUI = {
                           "Necesito tu respuesta para continuar: {label}"),
     "tui.stop_keys": ("PARA PARAR: CTRL+C ou ESC", "TO STOP: CTRL+C or ESC",
                       "PARA PARAR: CTRL+C o ESC"),
+    "tui.footer_fundo": (
+        "fundo: {pids} rodando | {help}",
+        "background: {pids} running | {help}",
+        "fondo: {pids} en marcha | {help}"),
+    "tui.footer_fundo_curta": (
+        "fundo: {pids} | {help}",
+        "background: {pids} | {help}",
+        "fondo: {pids} | {help}"),
     "tui.footer_long": (
         "ENTER = enviar | CTRL+C com linha vazia = sair | {help} | reler: roda do mouse "
         "ou barra lateral do seu terminal",
@@ -2781,6 +2789,101 @@ TOOLS = {
     "lembrete.sem_canal": ("ERRO: esta tela nao tem como mostrar aviso de lembrete.",
                            "ERROR: this screen cannot show reminder notices.",
                            "ERROR: esta pantalla no puede mostrar avisos de recordatorio."),
+    # ----- tarefa_fundo (tools/fundo.py): comando solto, aviso no fim -----
+    "tool.tarefa_fundo.desc": (
+        "Roda um comando em segundo plano e devolve NA HORA (o turno nao fica "
+        "preso esperando). O processo continua mesmo depois da resposta e, quando "
+        "termina, o TEO avisa na tela. Use para benchmark, download longo ou "
+        "qualquer coisa que leve minutos. Acoes: 'iniciar' (padrao), 'status' "
+        "(pid e tempo), 'parar' (mata o grupo do pid). O aviso so funciona com o "
+        "TEO aberto; o processo sobrevive ao fechamento.",
+        "Runs a command in the background and returns IMMEDIATELY (the turn is not "
+        "held waiting). The process keeps going after the answer and, when it "
+        "finishes, TEO warns on screen. Use for benchmarks, long downloads or "
+        "anything taking minutes. Actions: 'iniciar' (default), 'status' (pid and "
+        "elapsed time), 'parar' (kills the pid group). The notice only works while "
+        "TEO is open; the process survives closing it.",
+        "Ejecuta un comando en segundo plano y responde AL INSTANTE (el turno no "
+        "queda esperando). El proceso sigue despues de la respuesta y, cuando "
+        "termina, el TEO avisa en pantalla. Usalo para benchmarks, descargas "
+        "largas o cualquier cosa que lleve minutos. Acciones: 'iniciar' (por "
+        "defecto), 'status' (pid y tiempo), 'parar' (mata el grupo del pid). El "
+        "aviso solo funciona con el TEO abierto; el proceso sobrevive al cierre."),
+    "tool.tarefa_fundo.arg.acao": (
+        "iniciar (padrao), status ou parar",
+        "'iniciar' (default), 'status' or 'parar'",
+        "'iniciar' (por defecto), 'status' o 'parar'"),
+    "tool.tarefa_fundo.arg.command": (
+        "Comando shell a rodar em segundo plano",
+        "Shell command to run in the background",
+        "Comando de shell a ejecutar en segundo plano"),
+    "tool.tarefa_fundo.arg.pid": (
+        "Pid da tarefa (status/parar)",
+        "Task pid (status/parar)",
+        "Pid de la tarea (status/parar)"),
+    "fundo.ok": ("Tarefa de fundo iniciada: pid {pid} rodando '{comando}'. "
+                 "Vou avisar quando terminar. Vale enquanto o TEO estiver aberto.",
+                 "Background task started: pid {pid} running '{comando}'. "
+                 "I will warn when it finishes. Valid while TEO is open.",
+                 "Tarea en segundo plano iniciada: pid {pid} ejecutando '{comando}'. "
+                 "Avisare cuando termine. Vale mientras el TEO este abierto."),
+    "fundo.terminou": ("TAREFA DE FUNDO TERMINOU: pid {pid} ('{comando}').",
+                       "BACKGROUND TASK FINISHED: pid {pid} ('{comando}').",
+                       "TAREA EN SEGUNDO PLANO TERMINADA: pid {pid} ('{comando}')."),
+    "fundo.status": ("Tarefa de fundo rodando: pid {pid} ha {segundos}s ('{comando}').",
+                     "Background task running: pid {pid} for {segundos}s ('{comando}').",
+                     "Tarea en segundo plano en marcha: pid {pid} hace {segundos}s ('{comando}')."),
+    "fundo.status_sem_registro": ("Pid {pid} esta vivo, mas nao foi lancado por mim "
+                                  "neste TEO. Nao tenho o comando nem o inicio.",
+                                  "Pid {pid} is alive, but was not launched by me in "
+                                  "this TEO. I have neither the command nor the start.",
+                                  "El pid {pid} esta vivo, pero no lo lanzo yo en "
+                                  "este TEO. No tengo el comando ni el inicio."),
+    "fundo.morto": ("Pid {pid} nao esta mais rodando.", "Pid {pid} is no longer running.",
+                    "El pid {pid} ya no esta en marcha."),
+    "fundo.parado": ("Tarefa de fundo parada: pid {pid}.",
+                     "Background task stopped: pid {pid}.",
+                     "Tarea en segundo plano parada: pid {pid}."),
+    "fundo.parar_falhou": ("ERRO: nao consegui parar o pid {pid}.",
+                           "ERROR: could not stop pid {pid}.",
+                           "ERROR: no pude parar el pid {pid}."),
+    "fundo.bad_acao": ("ERRO: acao deve ser iniciar, status ou parar.",
+                       "ERROR: action must be iniciar, status or parar.",
+                       "ERROR: la accion debe ser iniciar, status o parar."),
+    "fundo.bad_pid": ("ERRO: informe o pid da tarefa (numero).",
+                      "ERROR: give the task pid (number).",
+                      "ERROR: indica el pid de la tarea (numero)."),
+    "fundo.bad_command": ("ERRO: escreva o comando a rodar em segundo plano.",
+                          "ERROR: write the command to run in the background.",
+                          "ERROR: escribe el comando a ejecutar en segundo plano."),
+    "fundo.parado_antes": ("PARADO: a tarefa nem comecou porque voce mandou parar.",
+                           "STOPPED: the task never started because you asked to stop.",
+                           "PARADO: la tarea ni siquiera comenzo porque pediste parar."),
+    "fundo.sem_canal": ("ERRO: esta tela nao tem como avisar quando a tarefa "
+                        "terminar; use run_command e espere o resultado.",
+                        "ERROR: this screen cannot warn when the task finishes; "
+                        "use run_command and wait for the result.",
+                        "ERROR: esta pantalla no puede avisar cuando termine la "
+                        "tarea; usa run_command y espera el resultado."),
+    "fundo.erro_pasta": ("ERRO: nao consegui preparar a pasta de rascunho: {erro}",
+                         "ERROR: could not prepare the scratch folder: {erro}",
+                         "ERROR: no pude preparar la carpeta de borrador: {erro}"),
+    "fundo.erro_lancar": ("ERRO: nao consegui lancar o comando em segundo plano: {erro}",
+                          "ERROR: could not launch the background command: {erro}",
+                          "ERROR: no pude lanzar el comando en segundo plano: {erro}"),
+    "fundo.cheio": ("ERRO: ja ha {n} tarefas de fundo vigiadas; espere uma terminar.",
+                    "ERROR: there are already {n} background tasks watched; wait for one to finish.",
+                    "ERROR: ya hay {n} tareas en segundo plano vigiladas; espera que una termine."),
+    "agent.steer_continue": (
+        "Responda brevemente a mensagem acima e DEPOIS continue a tarefa original "
+        "que estava em andamento - nao encerre o turno so por causa dela. Se a "
+        "pergunta for so um status, responda em uma linha e siga o trabalho.",
+        "Answer the message above briefly and THEN continue the original task that "
+        "was in progress - do not end the turn just because of it. If the question "
+        "is only a status check, answer in one line and keep working.",
+        "Responde brevemente el mensaje de arriba y DESPUES continua la tarea "
+        "original que estaba en curso - no cierres el turno solo por eso. Si la "
+        "pregunta es solo un estado, responde en una linea y sigue el trabajo."),
     "tool.instalar_pacote.desc": (
         "Instala uma biblioteca Python que esta faltando para a tarefa (PyPI oficial). Use "
         "quando um import falhar com ModuleNotFoundError. O usuario ve o motivo em "

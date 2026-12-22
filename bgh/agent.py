@@ -133,6 +133,10 @@ class Agent:
         # chega agora, sera entregue ao modelo na proxima fronteira de rodada.
         self.steer_queue: list[str] = []
         self._steer_lock = threading.Lock()
+        # True quando um steer foi injetado e a proxima chamada do modelo ainda
+        # nao foi feita: a rede de seguranca do fechamento (ver _call_model loop)
+        # usa isto para nao fechar o turno apos uma resposta curta.
+        self._steer_aguardando = False
         # Botao de parar: a UI seta este evento e o agente interrompe streaming,
         # ferramentas e rodadas na hora (igual ao CTRL+C do Hermes).
         self.stop_event = threading.Event()
@@ -633,11 +637,29 @@ class Agent:
                 self.last_reasoning.append(str(msg["reasoning"]))
             tool_calls = msg.get("tool_calls")
             if not tool_calls:
-                # Sem ferramenta: a resposta ja esta na tela (streaming) ou vai sair
-                # agora - e o momento de conferir o formato (ver _conferir_formato).
-                conteudo = self._conferir_formato(msg.get("content", ""), use_stream)
-                self._save_session()
-                return conteudo
+                # Resposta curta logo apos uma pergunta do meio do turno: o
+                # modelo respondeu e ia fechar o turno, abandonando a tarefa
+                # original. Uma unica re-tentativa pedindo para seguir o
+                # trabalho; se voltar sem ferramenta de novo, fecha como sempre.
+                if self._steer_aguardando and len(str(msg.get("content") or "")) <= 600:
+                    self._steer_aguardando = False
+                    try:
+                        msg = self._call_model(use_stream)
+                    except Exception:  # noqa: BLE001 - rede de seguranca nao derruba o turno
+                        pass
+                    else:
+                        if msg.get("tool_calls"):
+                            tool_calls = msg.get("tool_calls")
+                        else:
+                            conteudo = self._conferir_formato(msg.get("content", ""), use_stream)
+                            self._save_session()
+                            return conteudo
+                if not tool_calls:
+                    # Sem ferramenta: a resposta ja esta na tela (streaming) ou vai sair
+                    # agora - e o momento de conferir o formato (ver _conferir_formato).
+                    conteudo = self._conferir_formato(msg.get("content", ""), use_stream)
+                    self._save_session()
+                    return conteudo
             user_stopped = False
             prints: list[str] = []
             for tc in tool_calls:
@@ -996,11 +1018,15 @@ class Agent:
 
     def steer(self, text: str) -> None:
         """Mensagem do meio do turno: entra na fila, o modelo recebe apos os
-        resultados de ferramenta, sem derrubar o trabalho em andamento."""
+        resultados de ferramenta, sem derrubar o trabalho em andamento.
+
+        A instrucao de continuar vai JUNTO do texto: sem ela o modelo as vezes
+        respondia a pergunta e encerrava o turno, deixando a tarefa original
+        pela metade (caso real medido 21/12/2026)."""
         text = str(text).strip()
         if text:
             with self._steer_lock:
-                self.steer_queue.append(text)
+                self.steer_queue.append(text + "\n" + t("agent.steer_continue"))
 
     def pop_steer(self) -> str | None:
         """Steer que chegou tarde (turno ja fechando): vira o proximo turno."""
@@ -1016,7 +1042,10 @@ class Agent:
                 "content": t("agent.steer_wrap", texto=pedaco),
             })
         if pending:
-            self._note(t("agent.steer_note", n=len(pending)))
+            self._steer_aguardando = True
+        if pending:
+            self._note(t("agent.steer_note", n=len(pending))
+                       + " " + t("agent.steer_continue"))
         return len(pending)
 
     def _round_start(self) -> None:

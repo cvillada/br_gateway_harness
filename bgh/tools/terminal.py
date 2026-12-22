@@ -139,3 +139,65 @@ def run(args: dict, ctx) -> str:
     if err:
         parts.append("STDERR:\n" + err)
     return "\n".join(parts)
+
+
+# ----- fundo: processo solto, vigiado (ferramenta tarefa_fundo) --------------
+
+def _preparar_pasta() -> tuple[str, dict]:
+    """Pasta de rascunho + ambiente, mesmos do run_command."""
+    ensure_dirs()
+    return str(SCRATCH_DIR), scratch_env()
+
+
+def _lançar_fundo(command: str, cwd: str, ambiente: dict):
+    """Popen solto: o turno pode acabar e o processo continua (sessao propria)."""
+    return subprocess.Popen(
+        command, shell=True,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True,
+        cwd=cwd, env=ambiente, start_new_session=True,
+        **({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+           if os.name == "nt" else {}),
+    )
+
+
+def _matar_pid(pid: int) -> bool:
+    """Mata o GRUPO do pid (shell + filhos). True se algo foi sinalizado."""
+    if os.name == "nt":
+        try:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)],
+                           capture_output=True, timeout=15)
+            return True
+        except Exception:  # noqa: BLE001 - matar nunca derruba o chamador
+            return False
+    try:
+        os.killpg(os.getpgid(pid), signal.SIGKILL)
+        return True
+    except (OSError, ProcessLookupError, AttributeError):
+        try:
+            os.kill(pid, signal.SIGKILL)
+            return True
+        except OSError:
+            return False
+
+
+def _pid_vivo(pid: int) -> bool:
+    """Vivo? kill(pid, 0) so sonda. Zumbi (filho morto sem colher) conta como morto."""
+    if not pid:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True  # existe, so nao e nosso
+    except OSError:
+        return False
+    if os.name != "nt":
+        try:
+            with open(f"/proc/{pid}/stat", encoding="ascii") as fh:
+                estado = fh.read().rsplit(") ", 1)[-1].split()[0]
+            if estado == "Z":
+                return False
+        except (OSError, IndexError, ValueError):
+            pass
+    return True
